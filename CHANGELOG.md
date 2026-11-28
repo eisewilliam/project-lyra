@@ -13,6 +13,11 @@ offered it as an update.
 ### Fixed
 
 - Prevent a freeze when reopening a minimized Lyra window on macOS.
+- The tap flash in Adjust sync and Sync lyrics fades out with Reduce Motion or
+  Battery saver on, instead of leaving the tap card lit.
+- Focus rings keep the shape of rounded and pill buttons in the main window.
+- The previous and next buttons show a round hover and press highlight, like
+  play/pause.
 
 ## [0.3.0-rc.1] - 2026-11-26
 
