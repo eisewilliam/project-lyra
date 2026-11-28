@@ -48,6 +48,7 @@ export function GlidingLine({
   syncProgress,
   clock,
   freezeOverflow = false,
+  maxFadePx = GLIDE_FADE_PX,
   children,
 }: Readonly<{
   className: string;
@@ -56,6 +57,8 @@ export function GlidingLine({
   syncProgress: number;
   clock?: GlideClock;
   freezeOverflow?: boolean;
+  /** Widest edge fade, reached once that much text is hidden past the edge. */
+  maxFadePx?: number;
   children: ReactNode;
 }>) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -114,8 +117,8 @@ export function GlidingLine({
         lastShift = shift;
         content.style.transform = `translateX(${-shift}px)`;
       }
-      const fadeStart = Math.round(Math.min(GLIDE_FADE_PX, shift) * 2) / 2;
-      const fadeEnd = Math.round(Math.min(GLIDE_FADE_PX, overflowPx - shift) * 2) / 2;
+      const fadeStart = Math.round(Math.min(maxFadePx, shift) * 2) / 2;
+      const fadeEnd = Math.round(Math.min(maxFadePx, overflowPx - shift) * 2) / 2;
       if (fadeStart !== lastFadeStart) {
         lastFadeStart = fadeStart;
         viewport.style.setProperty('--glide-live-start', `${fadeStart}px`);
@@ -133,7 +136,7 @@ export function GlidingLine({
       viewport.style.removeProperty('--glide-live-start');
       viewport.style.removeProperty('--glide-live-end');
     };
-  }, [contentKey, isLive, overflowPx, words, baselineRef, isPlaying, running, syncProgress]);
+  }, [contentKey, isLive, overflowPx, maxFadePx, words, baselineRef, isPlaying, running, syncProgress]);
 
   const shiftPx = overflowPx * glideReveal(syncProgress);
   const style = isGliding && !isLive
@@ -146,8 +149,8 @@ export function GlidingLine({
   // there, so a clipped word reads as scrolling rather than truncated.
   const viewportStyle = isGliding && !isLive
     ? {
-      '--glide-fade-start': `${Math.min(GLIDE_FADE_PX, shiftPx)}px`,
-      '--glide-fade-end': `${Math.min(GLIDE_FADE_PX, overflowPx - shiftPx)}px`,
+      '--glide-fade-start': `${Math.min(maxFadePx, shiftPx)}px`,
+      '--glide-fade-end': `${Math.min(maxFadePx, overflowPx - shiftPx)}px`,
     } as CSSProperties
     : undefined;
 

@@ -20,6 +20,15 @@ offered it as an update.
   High and Clear let go of the cover's colour first, so they show more of
   what's behind while the lyrics keep their contrast. Battery saver follows
   the setting instead of keeping the Marquee nearly solid.
+- The Marquee's progress ring starts at the top of square covers as well as
+  round ones and sits evenly around the cover.
+- The Marquee's level meter takes its colour from the lyrics instead of
+  fading to blue.
+- The Marquee's cover brightens on hover and presses in when it opens the
+  player, and a spinning cover's shadow no longer turns with it.
+- A long next line in the Marquee fades out at its edge instead of ending in
+  an ellipsis, and the current line's scrolling edge fade is tighter.
+- The one-line Marquee has a little more room at its sides.
 
 ### Fixed
 
@@ -28,6 +37,8 @@ offered it as an update.
 - On macOS 26 the Marquee darkens itself when its glass turns light over a
   bright window, so white lyrics stay readable there at every Transparency
   step, while it stays as clear as before over darker windows.
+- Round cover art in a one-line Marquee is a true circle again, not a
+  rounded square.
 - At High and Clear Transparency on macOS, the Marquee's next line keeps the
   same look from the moment it appears, instead of darkening a moment later.
   The soft shade behind the lyrics is now a single shadow on every platform,

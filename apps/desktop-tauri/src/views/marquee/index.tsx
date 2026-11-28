@@ -40,6 +40,10 @@ const DEFAULT_DOCK: MarqueeDock = { top: false, right: false, bottom: false, lef
 const EMPTY_LINES: LyricLineSlim[] = [];
 const EMPTY_WORDS: LyricWord[] = [];
 const FEEDBACK_MS = 1400;
+// Matches the next line's edge fade so both lines end the same way.
+const MARQUEE_GLIDE_FADE_PX = 24;
+const RING_CIRCLE_PATH = 'M23 1 A22 22 0 1 1 23 45 A22 22 0 1 1 23 1';
+const RING_SQUARE_PATH = 'M23 1 H31 A14 14 0 0 1 45 15 V31 A14 14 0 0 1 31 45 H15 A14 14 0 0 1 1 31 V15 A14 14 0 0 1 15 1 Z';
 
 function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -72,6 +76,7 @@ function renderPanelContent({
   hasActiveLyric,
   activeLineProgress,
   glideClock,
+  glideFadePx,
   resizing,
   lineContent,
   nextLine,
@@ -91,6 +96,7 @@ function renderPanelContent({
   hasActiveLyric: boolean;
   activeLineProgress: number;
   glideClock: GlideClock;
+  glideFadePx: number;
   resizing: boolean;
   lineContent: ReactNode;
   nextLine: string | null;
@@ -115,6 +121,7 @@ function renderPanelContent({
           contentKey={`${peekKey}-${peekLine}`}
           syncProgress={0}
           freezeOverflow={resizing}
+          maxFadePx={glideFadePx}
         >
           {peekLine}
         </GlidingLine>
@@ -148,6 +155,7 @@ function renderPanelContent({
           syncProgress={activeLineProgress}
           clock={glideClock}
           freezeOverflow={resizing}
+          maxFadePx={glideFadePx}
         >
           {lineContent}
         </GlidingLine>
@@ -514,6 +522,7 @@ export default function Marquee() {
       isPlaying,
       running: pageVisible && surfaceVisible,
     },
+    glideFadePx: MARQUEE_GLIDE_FADE_PX * (frame?.scale ?? 1),
     lineContent,
     nextLine,
     trackTitle,
@@ -610,18 +619,9 @@ export default function Marquee() {
               />
             </div>
             {hasTrack && durationMs > 0 && (
-              <svg className="progress-ring-svg" viewBox="0 0 44 44">
-                {coverCircle ? (
-                  <>
-                    <circle className="progress-ring-bg" cx="22" cy="22" r="20" />
-                    <circle className="progress-ring-fill circle-fill" cx="22" cy="22" r="20" />
-                  </>
-                ) : (
-                  <>
-                    <rect className="progress-ring-bg" x="2" y="2" width="40" height="40" rx="12" />
-                    <rect className="progress-ring-fill rect-fill" x="2" y="2" width="40" height="40" rx="12" />
-                  </>
-                )}
+              <svg className="progress-ring-svg" viewBox="0 0 46 46">
+                <path className="progress-ring-bg" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} />
+                <path className="progress-ring-fill" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} pathLength={100} />
               </svg>
             )}
           </div>
