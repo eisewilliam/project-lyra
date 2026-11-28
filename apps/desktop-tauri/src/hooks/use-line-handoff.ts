@@ -1,0 +1,230 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+/**
+ * How one lyric line hands over to the next:
+ * - `conveyor`: the next line rises into the current slot and sharpens into
+ *   the current-line style, the old line rises out, and a new next line
+ *   rises in from below;
+ * - `enter`: any other change (a seek, a skipped line, the first line): the
+ *   old line rises out and the new lines rise in;
+ * - `fade`: the same changes under Reduce Motion or Battery saver, as a
+ *   short crossfade in place;
+ * - `none`: nothing moves (peek, hidden surface, no text).
+ *
+ * A line with no `text` (a vocal countdown) hands over its next line but
+ * leaves without an outgoing copy.
+ *
+ * Lines that change this way must not also play a CSS entrance.
+ */
+export type LineHandoffKind = 'none' | 'enter' | 'conveyor' | 'fade';
+
+export type LineHandoffSelectors = { current: string; next: string };
+
+type Lines = {
+  key: string;
+  text: string;
+  next: string;
+  /** The current line is a placeholder before the first lyric. */
+  preroll: boolean;
+  live: boolean;
+};
+
+type HandoffState = Lines & {
+  seq: number;
+  kind: LineHandoffKind;
+  /** The old current line, redrawn as an overlay while it leaves. */
+  outgoing: { text: string; preroll: boolean } | null;
+  /** The old next line, shown while it turns into the current line. */
+  ghost: string | null;
+  nextChanged: boolean;
+};
+
+type Slot = { top: number; height: number };
+
+/** The main window's lyric reel curve, so a line moves the same way on every
+ * surface; an ease-out would cover most of the distance in the first frames. */
+const REEL = 'cubic-bezier(0.4, 0, 0.2, 1)';
+const MOVE_MS = 400;
+const FADE_MS = 100;
+/** Opacity runs linearly in time; these are fractions of MOVE_MS. The swap
+ * from next-line to current-line style happens mid-travel, where the line
+ * moves fastest. */
+const SWAP_FROM = 0.15;
+const SWAP_TO = 0.6;
+const LEAVE_BY = 0.5;
+
+function slotOf(el: HTMLElement): Slot {
+  return { top: el.offsetTop, height: el.offsetHeight };
+}
+
+function centre(slot: Slot): number {
+  return slot.top + slot.height / 2;
+}
+
+function isCalm(): boolean {
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return reduce || document.documentElement.dataset.lowPower === 'true';
+}
+
+/** The laid-out width of an element's text, whatever its box. */
+function textWidth(el: HTMLElement): number {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range.getBoundingClientRect().width;
+}
+
+function originFor(el: HTMLElement): string {
+  const align = getComputedStyle(el).textAlign;
+  if (align === 'center') return 'center center';
+  if (align === 'right' || align === 'end') return 'right center';
+  return 'left center';
+}
+
+function handOver(prev: HandoffState, cur: Lines, nextVisible: boolean): HandoffState {
+  // A new key is a new line even with the same text: a repeated line's
+  // words start over.
+  const nextChanged = !prev.live || prev.next !== cur.next;
+  const base: HandoffState = { ...cur, seq: prev.seq + 1, kind: 'none', outgoing: null, ghost: null, nextChanged };
+  if (!cur.live || !cur.text) return base;
+  const shownNext = prev.live && nextVisible && prev.next !== '' ? prev.next : null;
+  let kind: LineHandoffKind = 'enter';
+  if (isCalm()) kind = 'fade';
+  else if (shownNext === cur.text) kind = 'conveyor';
+  return {
+    ...base,
+    kind,
+    outgoing: prev.live && prev.text ? { text: prev.text, preroll: prev.preroll } : null,
+    ghost: kind === 'conveyor' || (kind === 'fade' && nextChanged) ? shownNext : null,
+  };
+}
+
+/**
+ * Animates the change from one current line to the next inside a lyric
+ * stack. The view renders `outgoing` and `ghost` as overlays in the stack,
+ * which must be their containing block; this hook places and animates them.
+ */
+export function useLineHandoff({
+  stackRef,
+  selectors,
+  nextVisible,
+  ...lines
+}: Readonly<Lines & {
+  stackRef: RefObject<HTMLElement | null>;
+  selectors: LineHandoffSelectors;
+  /** The layout shows a next line (false in one-line layouts). */
+  nextVisible: boolean;
+}>) {
+  const [state, setState] = useState<HandoffState>(() => ({
+    ...lines, seq: 0, kind: 'none', outgoing: null, ghost: null, nextChanged: false,
+  }));
+  if (state.key !== lines.key) {
+    setState(handOver(state, lines, nextVisible));
+  } else if (
+    state.text !== lines.text || state.next !== lines.next || state.preroll !== lines.preroll || state.live !== lines.live
+  ) {
+    setState({ ...state, ...lines });
+  }
+
+  const outgoingRef = useRef<HTMLDivElement | null>(null);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  // Where the lines sat at the last commit: where the overlays start from.
+  const slotsRef = useRef<{ current: Slot | null; next: Slot | null }>({ current: null, next: null });
+
+  useLayoutEffect(() => {
+    const { seq, kind, nextChanged } = state;
+    const stack = stackRef.current;
+    if (kind === 'none' || !stack) return;
+    const current = stack.querySelector<HTMLElement>(selectors.current);
+    const nextEl = nextChanged ? stack.querySelector<HTMLElement>(selectors.next) : null;
+    const host = outgoingRef.current;
+    const ghostEl = ghostRef.current;
+    const from = slotsRef.current;
+    if (host && from.current) host.style.top = `${from.current.top}px`;
+    if (ghostEl && from.next) ghostEl.style.top = `${from.next.top}px`;
+
+    const animations: Animation[] = [];
+    const run = (el: Element | null, frames: Keyframe[], duration: number, easing: string, fill: FillMode) => {
+      if (el && typeof (el as HTMLElement).animate === 'function') {
+        animations.push(el.animate(frames, { duration, easing, fill }));
+      }
+    };
+    // Incoming lines fill backwards only, so nothing holds them once they land.
+    const move = (el: Element | null, from: string, to: string, fill: FillMode, origin = 'center center') =>
+      run(el, [{ transformOrigin: origin, transform: from }, { transformOrigin: origin, transform: to }], MOVE_MS, REEL, fill);
+    // Fade up to the line's resting opacity (a preroll line rests below 1).
+    const fadeIn = (el: Element | null, start: number, end: number) => {
+      const rest = el ? getComputedStyle(el).opacity : '1';
+      run(el, [{ opacity: 0 }, { opacity: 0, offset: start }, { opacity: rest, offset: end }, { opacity: rest }], MOVE_MS, 'linear', 'backwards');
+    };
+    const fadeOut = (el: Element | null, start: number, end: number) => run(el, [
+      { opacity: 1 }, { opacity: 1, offset: start }, { opacity: 0, offset: end }, { opacity: 0 },
+    ], MOVE_MS, 'linear', 'forwards');
+
+    if (kind === 'fade') {
+      run(host, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, 'linear', 'forwards');
+      run(ghostEl, [{ opacity: 1 }, { opacity: 0 }], FADE_MS, 'linear', 'forwards');
+      run(current, [{ opacity: 0 }, {}], FADE_MS, 'linear', 'backwards');
+      run(nextEl, [{ opacity: 0 }, {}], FADE_MS, 'linear', 'backwards');
+    } else if (current) {
+      const now = slotOf(current);
+      if (from.current) {
+        const rise = from.next ? centre(from.next) - centre(from.current) : from.current.height;
+        move(host, 'none', `translateY(${-rise}px)`, 'forwards');
+        fadeOut(host, 0, LEAVE_BY);
+      }
+      if (kind === 'conveyor' && ghostEl && from.next) {
+        const origin = originFor(current);
+        // Match the two copies by text width: the styles differ in weight
+        // and tracking as well as size, so a font-size ratio leaves a double
+        // image along the line.
+        const scale = textWidth(ghostEl) / textWidth(current)
+          || Number.parseFloat(getComputedStyle(ghostEl).fontSize) / Number.parseFloat(getComputedStyle(current).fontSize);
+        const dy = centre(from.next) - centre(now);
+        move(ghostEl, 'none', `translateY(${-dy}px) scale(${1 / scale})`, 'forwards', origin);
+        if (origin.startsWith('left')) {
+          // Narrow the ghost as it grows, so its edge fade stays at the
+          // stack's edge instead of running past it.
+          const width = ghostEl.offsetWidth;
+          run(ghostEl, [{ width: `${width}px` }, { width: `${width * scale}px` }], MOVE_MS, REEL, 'forwards');
+        }
+        fadeOut(ghostEl, SWAP_FROM, SWAP_TO);
+        move(current, `translateY(${dy}px) scale(${scale})`, 'none', 'backwards', origin);
+        fadeIn(current, SWAP_FROM, SWAP_TO);
+      } else {
+        move(current, 'translateY(0.5em)', 'none', 'backwards');
+        fadeIn(current, 0, LEAVE_BY);
+      }
+      if (nextEl && nextEl.offsetHeight > 0) {
+        move(nextEl, `translateY(${centre(slotOf(nextEl)) - centre(now)}px)`, 'none', 'backwards');
+        fadeIn(nextEl, SWAP_FROM, 0.8);
+      }
+    }
+
+    Promise.all(animations.map((animation) => animation.finished))
+      .then(() => setState((cur) => (cur.seq === seq ? { ...cur, outgoing: null, ghost: null } : cur)))
+      .catch(() => undefined);
+    return () => {
+      for (const animation of animations) animation.cancel();
+    };
+    // Runs once per handoff; the elements are read when it starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.seq]);
+
+  // After the handoff above has read them: record where the lines sit now.
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    if (!stack) return;
+    const current = stack.querySelector<HTMLElement>(selectors.current);
+    const next = stack.querySelector<HTMLElement>(selectors.next);
+    slotsRef.current = {
+      current: current ? slotOf(current) : null,
+      next: next && next.offsetHeight > 0 ? slotOf(next) : null,
+    };
+  });
+
+  return {
+    seq: state.seq,
+    outgoing: state.outgoing ? { ...state.outgoing, ref: outgoingRef } : null,
+    ghost: state.ghost === null ? null : { text: state.ghost, ref: ghostRef },
+  };
+}

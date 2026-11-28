@@ -387,6 +387,8 @@ html, body {
 }
 
 .panel-lyrics-stack {
+  /* Holds the line handoff's overlays (use-line-handoff.ts). */
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -488,6 +490,32 @@ html, body {
   mask-image: var(--next-fade);
   letter-spacing: -0.01em;
   animation: lyric-line-enter 360ms var(--ease-standard);
+}
+
+/* Live lines change over through use-line-handoff.ts, from script, so the
+   next line can rise into the current slot. The old current line and the
+   old next line stay on screen as overlays while they hand over. */
+.panel-lyric-active.has-handoff,
+.panel-lyric-next.has-handoff {
+  animation: none;
+}
+
+.lyric-handoff-outgoing,
+.panel-lyric-next.lyric-handoff-ghost {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+/* The old line is redrawn sung through and fully glided, as it ended. */
+.lyric-handoff-outgoing > .panel-lyric-active {
+  margin-block: 0;
+  animation: none;
+}
+.lyric-handoff-outgoing .panel-lyric-content {
+  transition: none;
 }
 
 /* Shared line-change enter: fade up. Distance is in em so it tracks font size. */
