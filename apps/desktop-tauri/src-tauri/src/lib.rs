@@ -1413,7 +1413,12 @@ pub fn run() {
                 touch_bar::shutdown();
             }
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { .. } => crate::tray::open_lyra(app),
+            tauri::RunEvent::Reopen { .. } => {
+                let app = app.clone();
+                // AppKit can re-enter the run loop during a Dock restore.
+                // Defer until Tao has released its event-loop locks.
+                dispatch2::DispatchQueue::main().exec_async(move || crate::tray::open_lyra(&app));
+            }
             _ => {}
         });
 }

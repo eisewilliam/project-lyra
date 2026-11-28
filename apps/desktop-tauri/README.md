@@ -39,6 +39,16 @@ cargo test -p lyra-core
 cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
 ```
 
+On macOS, launch a separate QA build with its main window visible and run the
+native reopen regression test from a terminal with Accessibility access.
+
+```bash
+swift tests/macos-reopen.swift /path/to/QA/Lyra.app
+```
+
+The test minimizes the window and reopens the same running app five times. Pass
+a cycle count after the bundle path to run more repetitions.
+
 ## Logo assets
 
 `app-icon.svg` is exported from the live [Figma standalone gradient symbol](https://www.figma.com/design/qkVliAX7fvLZ3CPoh3OJnN/Untitled?node-id=437-47556). Keep its background transparent; do not use the dark rounded-tile presentation variant as the application icon. `tray-icon.svg` is the matching [black symbol](https://www.figma.com/design/qkVliAX7fvLZ3CPoh3OJnN/Untitled?node-id=437-47476). Both preserve the updated three-bar geometry. Export from these components when the identity changes; the earlier brand-exploration SVGs are historical snapshots.
