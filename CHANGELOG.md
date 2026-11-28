@@ -10,9 +10,32 @@ offered it as an update.
 
 ## [Unreleased]
 
+### Changed
+
+- Reduce Motion now only stops movement. The main window keeps its blurred
+  artwork background and the Marquee keeps its glass, instead of showing a
+  sharp, enlarged copy of the cover and an opaque panel.
+- The Marquee's Transparency steps are evenly spaced on every platform, from
+  Solid to Clear, instead of jumping above Standard. Standard looks as before;
+  High and Clear let go of the cover's colour first, so they show more of
+  what's behind while the lyrics keep their contrast. Battery saver follows
+  the setting instead of keeping the Marquee nearly solid.
+
 ### Fixed
 
 - Prevent a freeze when reopening a minimized Lyra window on macOS.
+- Remove the faint square corners around the Marquee's rounded glass on macOS.
+- On macOS 26 the Marquee darkens itself when its glass turns light over a
+  bright window, so white lyrics stay readable there at every Transparency
+  step, while it stays as clear as before over darker windows.
+- At High and Clear Transparency on macOS, the Marquee's next line keeps the
+  same look from the moment it appears, instead of darkening a moment later.
+  The soft shade behind the lyrics is now a single shadow on every platform,
+  and on macOS it also reaches the current line.
+- On Windows and Linux, and with Battery saver on, the Marquee keeps enough
+  dark tint behind its lyrics to stay readable over light windows at every
+  Transparency step, and its edge stays visible there.
+- The Marquee turns solid when Windows transparency effects are off.
 - The tap flash in Adjust sync and Sync lyrics fades out with Reduce Motion or
   Battery saver on, instead of leaving the tap card lit.
 - Focus rings keep the shape of rounded and pill buttons in the main window.
