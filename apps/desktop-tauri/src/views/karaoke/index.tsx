@@ -25,6 +25,16 @@ import './karaoke.css';
 
 const SURFACE_LABEL = 'karaoke';
 const ensureKaraokeWindowReady = makeWindowReady(SURFACE_LABEL);
+/** A line's words over the clear copy of its text that casts its shadow. */
+function withShade(text: string, words: ReactNode): ReactNode {
+  return (
+    <>
+      <span className="karaoke-shade" aria-hidden="true">{text}</span>
+      {words}
+    </>
+  );
+}
+
 const HANDOFF_SELECTORS: LineHandoffSelectors = {
   current: ':scope > .karaoke-current-stage > .karaoke-current',
   next: ':scope > .karaoke-next:not(.lyric-handoff-ghost)',
@@ -83,7 +93,7 @@ function renderKaraokeContent({
                 contentKey={`out-${handoff.seq}`}
                 syncProgress={1}
               >
-                {handoff.outgoing.text}
+                {withShade(handoff.outgoing.text, handoff.outgoing.text)}
               </GlidingLine>
             </div>
           )}
@@ -209,7 +219,8 @@ export default function Karaoke() {
     live: karaokeState === 'ready' && pageVisible && surfaceVisible,
   });
 
-  const lineContent = renderLyricContent(activeLineWords, wordRefs, currentLineFallback);
+  const lineText = activeLineWords.length > 0 ? activeLineWords.map((word) => word.text).join('') : currentLineFallback;
+  const lineContent = withShade(lineText, renderLyricContent(activeLineWords, wordRefs, currentLineFallback));
   const panelContent = renderKaraokeContent({
     karaokeState,
     vocalCue,

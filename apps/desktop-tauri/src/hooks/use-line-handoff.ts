@@ -39,7 +39,8 @@ type HandoffState = Lines & {
   nextChanged: boolean;
 };
 
-type Slot = { top: number; left: number; width: number; height: number };
+/** A line's box in the stack, and the height of its text without padding. */
+type Slot = { top: number; left: number; width: number; height: number; lineHeight: number };
 
 /** The main window's lyric reel curve, so a line moves the same way on every
  * surface; an ease-out would cover most of the distance in the first frames. */
@@ -66,7 +67,9 @@ function offsetIn(el: Element | null, stack: HTMLElement): { top: number; left: 
 }
 
 function slotOf(el: HTMLElement, stack: HTMLElement): Slot {
-  return { ...offsetIn(el, stack), width: el.offsetWidth, height: el.offsetHeight };
+  const style = getComputedStyle(el);
+  const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+  return { ...offsetIn(el, stack), width: el.offsetWidth, height: el.offsetHeight, lineHeight: el.clientHeight - padding };
 }
 
 /** Puts an overlay over a recorded slot, from wherever it is positioned. */
@@ -198,7 +201,7 @@ export function useLineHandoff({
     } else if (current) {
       const now = slotOf(current, stack);
       if (from.current) {
-        const rise = from.next ? centre(from.next) - centre(from.current) : from.current.height;
+        const rise = from.next ? centre(from.next) - centre(from.current) : from.current.lineHeight;
         move(host, 'none', `translateY(${-rise}px)`, 'forwards');
         fadeOut(host, 0, LEAVE_BY);
       }

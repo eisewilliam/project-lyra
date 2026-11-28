@@ -36,6 +36,9 @@ offered it as an update.
 
 ### Fixed
 
+- On macOS, Karaoke's current line has its shadow back, so it stays readable
+  over light windows. The shadow sits evenly under every word on every
+  platform, so words still to be sung read a little darker than before.
 - Prevent a freeze when reopening a minimized Lyra window on macOS.
 - Remove the faint square corners around the Marquee's rounded glass on macOS.
 - On macOS 26 the Marquee darkens itself when its glass turns light over a

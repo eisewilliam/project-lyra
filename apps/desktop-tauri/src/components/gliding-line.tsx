@@ -71,7 +71,10 @@ export function GlidingLine({
     if (freezeOverflow || !viewport || !content) return;
 
     const updateOverflow = () => {
-      const nextOverflow = Math.max(0, Math.ceil(content.scrollWidth - viewport.clientWidth));
+      // Text scrolls within the content box; padding only gives its shadow room.
+      const style = getComputedStyle(viewport);
+      const width = viewport.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const nextOverflow = Math.max(0, Math.ceil(content.scrollWidth - width));
       setOverflowPx((current) => (current === nextOverflow ? current : nextOverflow));
     };
 
