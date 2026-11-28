@@ -500,6 +500,8 @@ html, body {
   animation: none;
 }
 
+/* Spanning the container from the first layout lets the redrawn line
+   measure its overflow before the hook places it. */
 .lyric-handoff-outgoing,
 .panel-lyric-next.lyric-handoff-ghost {
   position: absolute;

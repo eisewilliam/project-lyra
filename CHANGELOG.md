@@ -29,10 +29,10 @@ offered it as an update.
 - A long next line in the Marquee fades out at its edge instead of ending in
   an ellipsis, and the current line's scrolling edge fade is tighter.
 - The one-line Marquee has a little more room at its sides.
-- In the Marquee, the next line rises into place as the current line while
-  the old one rises out, instead of the old line vanishing and the new one
-  fading in from nothing. A long line leaves from where it had scrolled to.
-  With Reduce Motion or Battery saver on, the lines crossfade in place.
+- In the Marquee and Karaoke, the next line rises into place as the current
+  line while the old one rises out, instead of the new line fading in on its
+  own. A long line leaves from where it had scrolled to. With Reduce Motion or
+  Battery saver on, the lines crossfade in place.
 
 ### Fixed
 

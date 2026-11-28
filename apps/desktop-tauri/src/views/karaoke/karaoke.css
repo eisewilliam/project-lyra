@@ -38,14 +38,6 @@
   animation: karaoke-line-enter 220ms var(--ease-standard);
 }
 
-.karaoke-outgoing {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  text-overflow: ellipsis;
-  animation: karaoke-line-exit 150ms var(--ease-standard) forwards;
-}
-
 .karaoke-lyric-content {
   display: inline-block;
   min-width: max-content;
@@ -127,9 +119,31 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes karaoke-line-exit {
-  from { opacity: 0.75; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(-0.18em); }
+/* Live line changes run in use-line-handoff.ts instead, so the next line can
+   rise into the current slot. The old current line and the old next line
+   stay on screen as overlays while they hand over. */
+.karaoke-current.has-handoff,
+.karaoke-next.has-handoff {
+  animation: none;
+}
+
+/* Spanning the container from the first layout lets the redrawn line
+   measure its overflow before the hook places it. */
+.lyric-handoff-outgoing,
+.karaoke-next.lyric-handoff-ghost {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+/* The old line is redrawn sung through and fully glided, as it ended. */
+.lyric-handoff-outgoing > .karaoke-current {
+  animation: none;
+}
+.lyric-handoff-outgoing .karaoke-lyric-content {
+  transition: none;
 }
 
 .karaoke-next.is-track-intro {
@@ -281,10 +295,6 @@
   }
 }
 
-:root[data-low-power="true"] .karaoke-outgoing {
-  display: none;
-}
-
 :root[data-low-power="true"] .karaoke-current-stage {
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.72));
 }
@@ -304,9 +314,6 @@
   .karaoke-lyric-content {
     animation: none !important;
     transition: none;
-  }
-  .karaoke-outgoing {
-    display: none;
   }
   .karaoke-current,
   .karaoke-next {

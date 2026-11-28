@@ -39,7 +39,7 @@ type HandoffState = Lines & {
   nextChanged: boolean;
 };
 
-type Slot = { top: number; height: number };
+type Slot = { top: number; left: number; width: number; height: number };
 
 /** The main window's lyric reel curve, so a line moves the same way on every
  * surface; an ease-out would cover most of the distance in the first frames. */
@@ -53,8 +53,29 @@ const SWAP_FROM = 0.15;
 const SWAP_TO = 0.6;
 const LEAVE_BY = 0.5;
 
-function slotOf(el: HTMLElement): Slot {
-  return { top: el.offsetTop, height: el.offsetHeight };
+/** Where an element's box sits in the stack, through any positioned
+ * wrapper between them; transforms don't count. */
+function offsetIn(el: Element | null, stack: HTMLElement): { top: number; left: number } {
+  let top = 0;
+  let left = 0;
+  for (let n = el as HTMLElement | null; n && n !== stack; n = n.offsetParent as HTMLElement | null) {
+    top += n.offsetTop;
+    left += n.offsetLeft;
+  }
+  return { top, left };
+}
+
+function slotOf(el: HTMLElement, stack: HTMLElement): Slot {
+  return { ...offsetIn(el, stack), width: el.offsetWidth, height: el.offsetHeight };
+}
+
+/** Puts an overlay over a recorded slot, from wherever it is positioned. */
+function place(el: HTMLElement | null, slot: Slot | null, stack: HTMLElement) {
+  if (!el || !slot) return;
+  const base = offsetIn(el.offsetParent, stack);
+  el.style.top = `${slot.top - base.top}px`;
+  el.style.left = `${slot.left - base.left}px`;
+  el.style.width = `${slot.width}px`;
 }
 
 function centre(slot: Slot): number {
@@ -66,18 +87,26 @@ function isCalm(): boolean {
   return reduce || document.documentElement.dataset.lowPower === 'true';
 }
 
-/** The laid-out width of an element's text, whatever its box. */
-function textWidth(el: HTMLElement): number {
+/** Where an element's text is laid out, whatever its box. */
+function textRect(el: HTMLElement): DOMRect {
   const range = document.createRange();
   range.selectNodeContents(el);
-  return range.getBoundingClientRect().width;
+  return range.getBoundingClientRect();
 }
 
-function originFor(el: HTMLElement): string {
+/** The transform, from the element's top-left corner, that lays its text at
+ * `from` over the text at `to`. */
+function toward(el: HTMLElement, from: DOMRect, to: DOMRect) {
+  const box = el.getBoundingClientRect();
+  const k = to.width / from.width;
+  const x = to.left - box.left - k * (from.left - box.left);
+  const y = (to.top + to.bottom) / 2 - box.top - k * ((from.top + from.bottom) / 2 - box.top);
+  return { k, x, transform: `translate(${x}px, ${y}px) scale(${k})` };
+}
+
+function isLeftAligned(el: HTMLElement): boolean {
   const align = getComputedStyle(el).textAlign;
-  if (align === 'center') return 'center center';
-  if (align === 'right' || align === 'end') return 'right center';
-  return 'left center';
+  return align !== 'center' && align !== 'right' && align !== 'end';
 }
 
 function handOver(prev: HandoffState, cur: Lines, nextVisible: boolean): HandoffState {
@@ -100,8 +129,9 @@ function handOver(prev: HandoffState, cur: Lines, nextVisible: boolean): Handoff
 
 /**
  * Animates the change from one current line to the next inside a lyric
- * stack. The view renders `outgoing` and `ghost` as overlays in the stack,
- * which must be their containing block; this hook places and animates them.
+ * stack. The view renders `outgoing` and `ghost` as overlays in the stack
+ * (the stack or a wrapper in it must be positioned); this hook places and
+ * animates them.
  */
 export function useLineHandoff({
   stackRef,
@@ -139,8 +169,8 @@ export function useLineHandoff({
     const host = outgoingRef.current;
     const ghostEl = ghostRef.current;
     const from = slotsRef.current;
-    if (host && from.current) host.style.top = `${from.current.top}px`;
-    if (ghostEl && from.next) ghostEl.style.top = `${from.next.top}px`;
+    place(host, from.current, stack);
+    place(ghostEl, from.next, stack);
 
     const animations: Animation[] = [];
     const run = (el: Element | null, frames: Keyframe[], duration: number, easing: string, fill: FillMode) => {
@@ -166,36 +196,35 @@ export function useLineHandoff({
       run(current, [{ opacity: 0 }, {}], FADE_MS, 'linear', 'backwards');
       run(nextEl, [{ opacity: 0 }, {}], FADE_MS, 'linear', 'backwards');
     } else if (current) {
-      const now = slotOf(current);
+      const now = slotOf(current, stack);
       if (from.current) {
         const rise = from.next ? centre(from.next) - centre(from.current) : from.current.height;
         move(host, 'none', `translateY(${-rise}px)`, 'forwards');
         fadeOut(host, 0, LEAVE_BY);
       }
-      if (kind === 'conveyor' && ghostEl && from.next) {
-        const origin = originFor(current);
-        // Match the two copies by text width: the styles differ in weight
-        // and tracking as well as size, so a font-size ratio leaves a double
-        // image along the line.
-        const scale = textWidth(ghostEl) / textWidth(current)
-          || Number.parseFloat(getComputedStyle(ghostEl).fontSize) / Number.parseFloat(getComputedStyle(current).fontSize);
-        const dy = centre(from.next) - centre(now);
-        move(ghostEl, 'none', `translateY(${-dy}px) scale(${1 / scale})`, 'forwards', origin);
-        if (origin.startsWith('left')) {
+      const ghostText = kind === 'conveyor' && ghostEl && from.next ? textRect(ghostEl) : null;
+      const currentText = textRect(current);
+      if (ghostEl && ghostText?.width && currentText.width) {
+        // Lay each copy's text over the other's. The styles differ in weight
+        // and tracking as well as size, and a line too long for its box
+        // starts at its edge whatever the alignment.
+        const grow = toward(ghostEl, ghostText, currentText);
+        move(ghostEl, 'none', grow.transform, 'forwards', '0 0');
+        if (isLeftAligned(ghostEl)) {
           // Narrow the ghost as it grows, so its edge fade stays at the
           // stack's edge instead of running past it.
           const width = ghostEl.offsetWidth;
-          run(ghostEl, [{ width: `${width}px` }, { width: `${width * scale}px` }], MOVE_MS, REEL, 'forwards');
+          run(ghostEl, [{ width: `${width}px` }, { width: `${(width - grow.x) / grow.k}px` }], MOVE_MS, REEL, 'forwards');
         }
         fadeOut(ghostEl, SWAP_FROM, SWAP_TO);
-        move(current, `translateY(${dy}px) scale(${scale})`, 'none', 'backwards', origin);
+        move(current, toward(current, currentText, ghostText).transform, 'none', 'backwards', '0 0');
         fadeIn(current, SWAP_FROM, SWAP_TO);
       } else {
         move(current, 'translateY(0.5em)', 'none', 'backwards');
         fadeIn(current, 0, LEAVE_BY);
       }
       if (nextEl && nextEl.offsetHeight > 0) {
-        move(nextEl, `translateY(${centre(slotOf(nextEl)) - centre(now)}px)`, 'none', 'backwards');
+        move(nextEl, `translateY(${centre(slotOf(nextEl, stack)) - centre(now)}px)`, 'none', 'backwards');
         fadeIn(nextEl, SWAP_FROM, 0.8);
       }
     }
@@ -217,8 +246,8 @@ export function useLineHandoff({
     const current = stack.querySelector<HTMLElement>(selectors.current);
     const next = stack.querySelector<HTMLElement>(selectors.next);
     slotsRef.current = {
-      current: current ? slotOf(current) : null,
-      next: next && next.offsetHeight > 0 ? slotOf(next) : null,
+      current: current ? slotOf(current, stack) : null,
+      next: next && next.offsetHeight > 0 ? slotOf(next, stack) : null,
     };
   });
 
