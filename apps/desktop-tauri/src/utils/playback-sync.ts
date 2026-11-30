@@ -91,8 +91,10 @@ function setSurfaceAutoHidden(hidden: boolean) {
 
 // Report page visibility (minimized, fully covered, other Space, locked
 // screen) so the host stops ticking a surface nobody can see — and stops
-// polling the player when every surface is hidden. Installed once per window.
+// polling the player when every surface is hidden. Installed once per window,
+// even when a hot reload rebuilds the view and its `makeWindowReady`.
 function reportSurfaceOcclusion(label: SurfaceLabel) {
+  if (reportOcclusion) return;
   let last: boolean | null = null;
   const report = () => {
     const occluded = document.hidden && !surfaceAutoHidden;
@@ -131,15 +133,9 @@ async function windowReadyWithRetry(label: SurfaceLabel): Promise<void> {
 // before any other invoke()/listen() call. Resets on failure so a retry works.
 export function makeWindowReady(label: SurfaceLabel): () => Promise<void> {
   let promise: Promise<void> | null = null;
-  let occlusionInstalled = false;
   return () => {
     promise ??= windowReadyWithRetry(label)
-      .then(() => {
-        if (!occlusionInstalled) {
-          occlusionInstalled = true;
-          reportSurfaceOcclusion(label);
-        }
-      })
+      .then(() => reportSurfaceOcclusion(label))
       .catch((err) => {
         promise = null;
         throw err;
