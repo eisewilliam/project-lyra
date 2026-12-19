@@ -141,9 +141,20 @@ export function MarqueePreview({
             </div>
             <div className="marquee-meter">
               <div className={`audio-bars ${batterySaver ? 'is-paused' : 'is-playing'}`}>
-                {[9, 15, 11, 6].map((h, i) => (
-                  <span key={i} className="bar" style={{ '--meter-scale': String(h / 18), '--meter-opacity': '0.85' } as CSSProperties} />
-                ))}
+                {[9, 15, 11, 6].map((h, i) => {
+                  const scale = h / 18;
+                  return (
+                    <span
+                      key={i}
+                      className="bar"
+                      style={batterySaver ? undefined : {
+                        transform: `scaleY(${scale.toFixed(4)})`,
+                        borderRadius: `1.5px / ${(1.5 / scale).toFixed(2)}px`,
+                        opacity: 0.85,
+                      }}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>

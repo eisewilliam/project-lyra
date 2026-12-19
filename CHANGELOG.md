@@ -36,6 +36,8 @@ offered it as an update.
 
 ### Fixed
 
+- On macOS, the Marquee and main window no longer grow in memory during long
+  listening sessions or freeze after hours of playback.
 - On macOS, Karaoke's current line has its shadow back, so it stays readable
   over light windows. The shadow sits evenly under every word on every
   platform, so words still to be sung read a little darker than before.

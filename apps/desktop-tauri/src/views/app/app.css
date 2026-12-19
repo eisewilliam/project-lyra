@@ -557,7 +557,7 @@ button.source-badge:focus-visible {
 
 .progress-thumb {
   position: absolute;
-  left: calc(var(--progress, 0) * 100%);
+  left: 0%;
   top: 50%;
   width: 11px;
   height: 11px;
@@ -2216,7 +2216,7 @@ button.lyrics-find-match:focus-visible {
 .scrub-preview {
   position: absolute;
   bottom: calc(100% + 10px);
-  left: clamp(70px, var(--preview-x, 0px), calc(100% - 70px));
+  left: 70px;
   z-index: 3;
   display: flex;
   flex-direction: column;

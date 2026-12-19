@@ -133,17 +133,11 @@ img {
     --glide-fade-end var(--duration-base) var(--ease-standard);
 }
 
-/* A live glide is redrawn every frame from the playback clock, so easing
-   would only make it lag. Its fades use unregistered properties, which never
-   transition. */
+/* A live glide is redrawn every frame from the playback clock; script writes
+   mask-image directly without custom properties, so easing would only make
+   it lag. */
 .is-gliding.is-live {
-  --glide-mask: linear-gradient(
-    to right,
-    transparent 0,
-    #000 var(--glide-live-start, 0px),
-    #000 calc(100% - var(--glide-live-end, 0px)),
-    transparent 100%
-  );
+  transition: none;
 }
 
 .is-gliding.is-live > * {

@@ -14,8 +14,6 @@ function hashString(value: string) {
 /** Bar height at full level, in px (`.audio-bars .bar` in marquee.css). */
 const METER_MAX_PX = 18;
 const METER_REST_PX = 3;
-/** Bars are drawn at full height and scaled down to their level. */
-export const METER_REST_SCALE = METER_REST_PX / METER_MAX_PX;
 
 function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -50,6 +48,7 @@ export function musicAwareLevel(
 
 export function useAudioVisualizer({
   isPlaying,
+  scale,
   pageVisible,
   surfaceVisible,
   trackKey,
@@ -60,6 +59,7 @@ export function useAudioVisualizer({
   baselineRef,
 }: {
   isPlaying: boolean;
+  scale: number;
   pageVisible: boolean;
   surfaceVisible: boolean;
   trackKey: string;
@@ -92,20 +92,23 @@ export function useAudioVisualizer({
   useEffect(() => {
     const bars = visualizerRefs.current;
     if (!bars) return;
-    const setResting = () => {
+    const clearInline = () => {
       for (const bar of bars) {
         if (!bar) continue;
-        bar.style.setProperty('--meter-scale', String(METER_REST_SCALE));
-        bar.style.setProperty('--meter-opacity', '0.36');
+        bar.style.removeProperty('transform');
+        bar.style.removeProperty('border-radius');
+        bar.style.removeProperty('opacity');
       }
     };
 
     if (!isPlaying || !pageVisible || !surfaceVisible || reducedMotion) {
-      setResting();
+      clearInline();
       return;
     }
 
     const seed = hashString(trackKey || `${trackTitle}|${trackArtist}`);
+    const rx = 1.5 * scale;
+    const rxCss = `${Number(rx.toFixed(2))}px`;
     let rafId = 0;
     const lastHeight: number[] = [];
     const lastOpacity: number[] = [];
@@ -123,11 +126,13 @@ export function useAudioVisualizer({
         const opacity = Math.round((0.35 + level * 0.65) * 100) / 100;
         if (height !== lastHeight[i]) {
           lastHeight[i] = height;
-          bar.style.setProperty('--meter-scale', String(height / METER_MAX_PX));
+          const barScale = height / METER_MAX_PX;
+          bar.style.transform = `scaleY(${barScale.toFixed(4)})`;
+          bar.style.borderRadius = `${rxCss} / ${(rx / barScale).toFixed(2)}px`;
         }
         if (opacity !== lastOpacity[i]) {
           lastOpacity[i] = opacity;
-          bar.style.setProperty('--meter-opacity', String(opacity));
+          bar.style.opacity = String(opacity);
         }
       }
       rafId = requestAnimationFrame(tick);
@@ -137,6 +142,7 @@ export function useAudioVisualizer({
     return () => cancelAnimationFrame(rafId);
   }, [
     isPlaying,
+    scale,
     pageVisible,
     surfaceVisible,
     reducedMotion,

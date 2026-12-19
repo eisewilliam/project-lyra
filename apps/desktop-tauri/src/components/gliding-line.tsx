@@ -122,13 +122,12 @@ export function GlidingLine({
       }
       const fadeStart = Math.round(Math.min(maxFadePx, shift) * 2) / 2;
       const fadeEnd = Math.round(Math.min(maxFadePx, overflowPx - shift) * 2) / 2;
-      if (fadeStart !== lastFadeStart) {
+      if (fadeStart !== lastFadeStart || fadeEnd !== lastFadeEnd) {
         lastFadeStart = fadeStart;
-        viewport.style.setProperty('--glide-live-start', `${fadeStart}px`);
-      }
-      if (fadeEnd !== lastFadeEnd) {
         lastFadeEnd = fadeEnd;
-        viewport.style.setProperty('--glide-live-end', `${fadeEnd}px`);
+        const mask = `linear-gradient(to right, transparent 0, #000 ${fadeStart}px, #000 calc(100% - ${fadeEnd}px), transparent 100%)`;
+        viewport.style.webkitMaskImage = mask;
+        viewport.style.maskImage = mask;
       }
       if (isPlaying && running && reveal < 1) raf = requestAnimationFrame(draw);
     };
@@ -136,15 +135,14 @@ export function GlidingLine({
     return () => {
       cancelAnimationFrame(raf);
       content.style.removeProperty('transform');
-      viewport.style.removeProperty('--glide-live-start');
-      viewport.style.removeProperty('--glide-live-end');
+      viewport.style.removeProperty('-webkit-mask-image');
+      viewport.style.removeProperty('mask-image');
     };
   }, [contentKey, isLive, overflowPx, maxFadePx, words, baselineRef, isPlaying, running, syncProgress]);
 
   const shiftPx = overflowPx * glideReveal(syncProgress);
   const style = isGliding && !isLive
     ? {
-      '--glide-shift': `${overflowPx}px`,
       transform: `translateX(${-shiftPx}px)`,
     } as CSSProperties
     : undefined;

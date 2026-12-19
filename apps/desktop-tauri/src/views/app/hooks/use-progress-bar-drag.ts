@@ -20,6 +20,7 @@ export function useProgressBarDrag({
   const isDraggingRef = useRef(false);
   const progressTrackRef = useRef<HTMLDivElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const progressThumbRef = useRef<HTMLSpanElement | null>(null);
   const positionLabelRef = useRef<HTMLSpanElement | null>(null);
 
   const trackRef = useRef<TrackRef | null>(null);
@@ -43,7 +44,9 @@ export function useProgressBarDrag({
     if (progressFillRef.current) {
       progressFillRef.current.style.transform = `scaleX(${pctFixed})`;
     }
-    progressTrackRef.current?.style.setProperty('--progress', pctFixed);
+    if (progressThumbRef.current) {
+      progressThumbRef.current.style.left = `${(pct * 100).toFixed(2)}%`;
+    }
     if (positionLabelRef.current) {
       positionLabelRef.current.textContent = formatMs(targetMs);
     }
@@ -104,6 +107,7 @@ export function useProgressBarDrag({
   return {
     progressTrackRef,
     progressFillRef,
+    progressThumbRef,
     positionLabelRef,
     handleMouseDown,
     isDragging: isDraggingRef,

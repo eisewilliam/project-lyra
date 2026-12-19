@@ -657,15 +657,14 @@ html, body {
   opacity: 0.9;
 }
 
-/* Bars are drawn at full height and scaled to their level (`--meter-scale`,
-   level height / full height), so the per-frame update never relayouts.
-   Dividing the vertical corner radius by the same scale keeps the ends
-   round. */
+/* Bars are drawn at full height and scaled directly in use-audio-visualizer.ts
+   (transform, border-radius, opacity) so per-frame updates never bloat WebKit's
+   MatchedDeclarationsCache via custom properties. */
 .audio-bars .bar {
   width: calc(3 * var(--u));
   height: calc(18 * var(--u));
-  transform: scaleY(var(--meter-scale, 0.1667));
-  border-radius: calc(1.5 * var(--u)) / calc(1.5 * var(--u) / var(--meter-scale, 0.1667));
+  transform: scaleY(0.1667);
+  border-radius: calc(1.5 * var(--u)) / calc(9 * var(--u));
   background:
     linear-gradient(
       180deg,
@@ -676,7 +675,7 @@ html, body {
   box-shadow:
     0 0 6px color-mix(in srgb, var(--lyric-color, #ffffff) 30%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  opacity: var(--meter-opacity, 0.55);
+  opacity: 0.36;
   transform-origin: center; /* Scale/grow from center */
   transition:
     transform 84ms linear,
@@ -819,7 +818,7 @@ html, body {
   stroke-width: 1.5px;
   stroke-linecap: round;
   stroke-dasharray: 100;
-  stroke-dashoffset: calc(100 * (1 - var(--track-progress, 0)));
+  stroke-dashoffset: 100;
   filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.3));
 }
 

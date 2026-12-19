@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type { TrackRef } from '@/types/tauri-contracts';
 import type { PositionBaseline } from '@/utils/playback-sync';
 import { playbackSeekMs } from '@/utils/tauri-commands';
@@ -32,6 +32,7 @@ export function ProgressBar({
   hasTrack,
   positionLabelRef,
   progressFillRef,
+  progressThumbRef,
   progressPct,
   progressTrackRef,
   setPositionMs,
@@ -47,6 +48,7 @@ export function ProgressBar({
   hasTrack: boolean;
   positionLabelRef: RefObject<HTMLSpanElement | null>;
   progressFillRef: RefObject<HTMLDivElement | null>;
+  progressThumbRef: RefObject<HTMLSpanElement | null>;
   progressPct: number;
   progressTrackRef: RefObject<HTMLDivElement | null>;
   setPositionMs: React.Dispatch<React.SetStateAction<number>>;
@@ -111,7 +113,9 @@ export function ProgressBar({
       }
     }
     lastPreviewLineRef.current = line;
-    preview.style.setProperty('--preview-x', `${rect.left - barRect.left + pct * rect.width}px`);
+    const rawX = rect.left - barRect.left + pct * rect.width;
+    const clampedX = Math.max(70, Math.min(Math.max(70, barRect.width - 70), rawX));
+    preview.style.left = `${clampedX.toFixed(1)}px`;
     preview.classList.add('is-visible');
   }, [progressTrackRef]);
 
@@ -163,7 +167,6 @@ export function ProgressBar({
       <div
         className={`progress-track ${trackStateClass}`}
         ref={progressTrackRef}
-        style={{ '--progress': String(clampedProgress) } as CSSProperties}
         onMouseDown={onTrackMouseDown}
         onMouseEnter={(event) => {
           if (!durationKnown) return;
@@ -195,7 +198,12 @@ export function ProgressBar({
           ref={progressFillRef}
           style={{ transform: `scaleX(${clampedProgress})` }}
         ></div>
-        <span className="progress-thumb" aria-hidden="true" />
+        <span
+          className="progress-thumb"
+          ref={progressThumbRef}
+          style={{ left: `${clampedProgress * 100}%` }}
+          aria-hidden="true"
+        />
       </div>
       <span className="time-label">{durationLabel}</span>
       <div className="scrub-preview" ref={previewRef} aria-hidden="true">

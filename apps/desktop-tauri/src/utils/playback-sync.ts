@@ -199,7 +199,7 @@ export type WordAnimations = {
 
 /** A running word wipe is re-seeked only when it is off by more than this.
  * Seeking every word on every snapshot made lit words shimmer. */
-const WORD_SEEK_TOLERANCE_MS = 30;
+export const WORD_SEEK_TOLERANCE_MS = 30;
 
 /** Where playback is now with any snapshot correction applied in full. The
  * frame loops blend into corrections; native wipes take them in one step,

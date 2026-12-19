@@ -26,7 +26,7 @@ import { makeWindowReady } from '@/utils/playback-sync';
 import { useMarqueeInteraction } from './hooks/use-interaction';
 import { useMarqueeMenu } from './hooks/use-marquee-menu';
 import { useMarqueePeek, type PeekReturnCue } from './hooks/use-marquee-peek';
-import { METER_REST_SCALE, useAudioVisualizer } from './hooks/use-audio-visualizer';
+import { useAudioVisualizer } from './hooks/use-audio-visualizer';
 import { useProgressRing } from './hooks/use-progress-ring';
 import { useMarqueePlayback } from './hooks/use-playback';
 import { useMarqueeSettings } from './hooks/use-settings';
@@ -252,6 +252,7 @@ export default function Marquee() {
   const swipeCuePrevRef = useRef<HTMLSpanElement | null>(null);
   const swipeCueNextRef = useRef<HTMLSpanElement | null>(null);
   const visualizerRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const progressRingRef = useRef<SVGPathElement | null>(null);
   const impulseAnimRef = useRef<Animation | null>(null);
   const sheenAnimRef = useRef<Animation | null>(null);
   const swipeCueAnimRef = useRef<Animation | null>(null);
@@ -308,28 +309,6 @@ export default function Marquee() {
     desiredVisibleRef,
     autoHiddenRef,
     setSurfaceVisible,
-  });
-
-  // The meter is decorative; battery saver keeps it at rest.
-  useAudioVisualizer({
-    isPlaying: isPlaying && !batterySaver,
-    pageVisible,
-    surfaceVisible,
-    trackKey,
-    trackTitle,
-    trackArtist,
-    activeLineWords,
-    visualizerRefs,
-    baselineRef,
-  });
-
-  useProgressRing({
-    isPlaying,
-    durationMs,
-    pageVisible,
-    surfaceVisible,
-    progressTargetRef: panelRef,
-    baselineRef,
   });
 
   const frame = useMarqueeFrame(ensureMarqueeWindowReady);
@@ -530,6 +509,33 @@ export default function Marquee() {
     lyricsStatus,
   });
   const barsActive = (panelState === 'ready' || showTrackIntro) && isPlaying;
+  const marqueeScale = frame?.scale ?? 1;
+  const showProgressRing = showCover && hasTrack && durationMs > 0;
+
+  // The meter is decorative; battery saver keeps it at rest.
+  useAudioVisualizer({
+    isPlaying: barsActive && !batterySaver,
+    scale: marqueeScale,
+    pageVisible,
+    surfaceVisible,
+    trackKey,
+    trackTitle,
+    trackArtist,
+    activeLineWords,
+    visualizerRefs,
+    baselineRef,
+  });
+
+  useProgressRing({
+    active: showProgressRing,
+    isPlaying,
+    durationMs,
+    trackKey,
+    pageVisible,
+    surfaceVisible,
+    progressRingRef,
+    baselineRef,
+  });
 
   const activeContentKey = getActiveContentKey(activeLineWords, activeLine);
   const isCompactLayout = marqueeLines <= 1;
@@ -656,10 +662,10 @@ export default function Marquee() {
                 onError={() => setArtworkError(true)}
               />
             </div>
-            {hasTrack && durationMs > 0 && (
+            {showProgressRing && (
               <svg className="progress-ring-svg" viewBox="0 0 46 46">
                 <path className="progress-ring-bg" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} />
-                <path className="progress-ring-fill" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} pathLength={100} />
+                <path ref={progressRingRef} className="progress-ring-fill" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} pathLength={100} />
               </svg>
             )}
           </div>
@@ -721,10 +727,6 @@ export default function Marquee() {
                   key={key}
                   ref={(el) => { visualizerRefs.current[i] = el; }}
                   className="bar"
-                  style={{
-                    '--meter-scale': String(METER_REST_SCALE),
-                    '--meter-opacity': '0.36',
-                  } as CSSProperties}
                 />
               );
             })}

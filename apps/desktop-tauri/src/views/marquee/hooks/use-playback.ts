@@ -3,6 +3,7 @@ import { usePlaybackSnapshot } from '@/hooks/use-playback-snapshot';
 import {
   BLEND_MS,
   NO_PLAYBACK_CAPS,
+  WORD_SEEK_TOLERANCE_MS,
   interpolatePosition,
   sameCaps,
   wordsKey,
@@ -96,11 +97,11 @@ export function useMarqueePlayback({
     setLyricsRevision(revision);
     const nextWords = snap.active_line_words ?? [];
     const nextWordsKey = wordsKey(nextWords);
-    if (nextWordsKey !== activeWordsKeyRef.current) {
+    const wordsChanged = nextWordsKey !== activeWordsKeyRef.current;
+    if (wordsChanged) {
       activeWordsKeyRef.current = nextWordsKey;
       setActiveLineWords(nextWords);
     }
-    setActiveLineProgress(Math.max(0, Math.min(1, snap.line_progress ?? 0)));
 
     const newPos = snap.playback.position_ms ?? 0;
     const now = performance.now();
@@ -110,6 +111,14 @@ export function useMarqueePlayback({
     const correctedPos = newPos + ageMs;
     const currentInterp = interpolatePosition(baselineRef.current, now, playingNow);
     const drift = correctedPos - currentInterp;
+
+    const nextLineProgress = Math.max(0, Math.min(1, snap.line_progress ?? 0));
+    // Word-timed lines glide from baselineRef on rAF; only push line_progress
+    // to React state for line-only lyrics, line changes, pauses, or seek/drift
+    // corrections so steady snapshots do not re-render Marquee 4x/sec.
+    if (uriChanged || wordsChanged || nextWords.length === 0 || !playingNow || Math.abs(drift) > WORD_SEEK_TOLERANCE_MS) {
+      setActiveLineProgress(nextLineProgress);
+    }
 
     if (!playingNow || Math.abs(drift) > 1000) {
       baselineRef.current = { ms: correctedPos, at: now, targetMs: correctedPos, targetAt: now, blendDur: 1 };

@@ -99,6 +99,7 @@ function App() {
     wordRefs,
     progressTrackRef,
     progressFillRef,
+    progressThumbRef,
     positionLabelRef,
     handleMouseDown,
     seekToLine,
@@ -354,7 +355,7 @@ function App() {
     pageVisible,
     positionLabelRef,
     progressFillRef,
-    progressTrackRef,
+    progressThumbRef,
     surfaceVisible,
     wordRefs,
     isDragging,
@@ -549,6 +550,7 @@ function App() {
         onUseAutomaticLyrics={useAutomaticLyrics}
         positionLabelRef={positionLabelRef}
         progressFillRef={progressFillRef}
+        progressThumbRef={progressThumbRef}
         progressPct={progressPct}
         progressTrackRef={progressTrackRef}
         togglePlaying={togglePlaying}

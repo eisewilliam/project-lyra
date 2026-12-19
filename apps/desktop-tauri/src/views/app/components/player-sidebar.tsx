@@ -41,6 +41,7 @@ export const PlayerSidebar = memo(function PlayerSidebar({
   onUseAutomaticLyrics,
   positionLabelRef,
   progressFillRef,
+  progressThumbRef,
   progressPct,
   progressTrackRef,
   setPositionMs,
@@ -83,6 +84,7 @@ export const PlayerSidebar = memo(function PlayerSidebar({
   onUseAutomaticLyrics: () => void;
   positionLabelRef: RefObject<HTMLSpanElement | null>;
   progressFillRef: RefObject<HTMLDivElement | null>;
+  progressThumbRef: RefObject<HTMLSpanElement | null>;
   progressPct: number;
   progressTrackRef: RefObject<HTMLDivElement | null>;
   setPositionMs: React.Dispatch<React.SetStateAction<number>>;
@@ -217,6 +219,7 @@ export const PlayerSidebar = memo(function PlayerSidebar({
           lyricOffsetMs={lyricOffsetMs}
           positionLabelRef={positionLabelRef}
           progressFillRef={progressFillRef}
+          progressThumbRef={progressThumbRef}
           progressPct={progressPct}
           progressTrackRef={progressTrackRef}
           setPositionMs={setPositionMs}
