@@ -10,6 +10,14 @@ offered it as an update.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+Lyra 0.3.0 adds tap-to-sync lyric editing, Marquee edge docking and quick
+actions, Discord presence, choosing or importing custom lyrics, a compact
+Marquee on Linux, smooth line handoffs in the Marquee and Karaoke, and macOS
+glass and long-session memory fixes. It includes the changes listed under
+the 0.3.0 betas and release candidate below.
+
 ### Changed
 
 - Reduce Motion now only stops movement. The main window keeps its blurred
@@ -471,7 +479,8 @@ The first pre-release, for internal testing ahead of 0.1.0.
 - As a pre-release, this build is not offered as an update; install each beta
   from its release page.
 
-[Unreleased]: https://github.com/eisewilliam/project-lyra/compare/v0.3.0-rc.1...HEAD
+[Unreleased]: https://github.com/eisewilliam/project-lyra/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0
 [0.3.0-rc.1]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0-rc.1
 [0.3.0-beta.2]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0-beta.2
 [0.3.0-beta.1]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0-beta.1
