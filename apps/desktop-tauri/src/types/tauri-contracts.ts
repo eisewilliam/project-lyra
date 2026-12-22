@@ -18,6 +18,7 @@ export type IgnoreReason =
   | 'NotMusicSignals'
   | 'NoLyricsFound'
   | 'Checking'
+  | 'ConsentRequired'
   | 'Unconfirmed'
   | 'AppRule'
   | 'MarkedNotMusic'

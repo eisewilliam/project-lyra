@@ -1029,7 +1029,7 @@ pub fn run() {
             .with_known_players(&dir)
             .with_lyric_cache(runtime.cache.clone()),
     );
-    players.set_lookups_allowed(runtime.settings().behavior.browser_lyrics == BrowserLyrics::Allow);
+    players.set_browser_lyrics(runtime.settings().behavior.browser_lyrics);
     let presence = discord_presence();
     apply_presence_settings(&presence, &runtime.settings().behavior);
     let state = AppState {

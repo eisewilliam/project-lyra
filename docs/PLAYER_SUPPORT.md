@@ -72,7 +72,8 @@ anyway" button.
 | Lyric verdict | Background LRCLIB lookup for unsure browser media (only when browser lookups are allowed) | Lyrics found → music; confirmed miss → not music |
 
 Unsure media in native apps is followed. Unsure browser media is ignored
-until the lookup decides, or stays ignored when lookups are off.
+until the lookup decides, or stays ignored when lookups are off. Until the
+user has answered the one-time lookup question, the main window asks it.
 
 Overrides, highest first: a selected player (Settings → Players → Player:
 "Only <app>" turns off automatic selection and follows that app whatever it

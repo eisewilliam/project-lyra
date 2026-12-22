@@ -44,6 +44,9 @@ the 0.3.0 betas and release candidate below.
 
 ### Fixed
 
+- When Lyra can't tell whether something playing in your browser is music, it
+  now asks once whether it may look up lyrics to find out, instead of only
+  saying it isn't following it.
 - Songs credited to several artists show synced lyrics more often: Lyra keeps
   looking under the main artist when it has only found lyrics without timing.
 - Lyrics files and lyrics from LRCLIB that carry a timing correction (an

@@ -767,9 +767,7 @@ pub fn update_settings(patch: SettingsPatch, state: State<'_, AppState>, app: Ap
     if s.behavior.battery_saver != battery_saver_was {
         crate::macos::set_marquee_glass(&app, !s.behavior.battery_saver);
     }
-    state
-        .players
-        .set_lookups_allowed(s.behavior.browser_lyrics == BrowserLyrics::Allow);
+    state.players.set_browser_lyrics(s.behavior.browser_lyrics);
     crate::apply_presence_settings(&state.presence, &s.behavior);
     let _ = app.emit("app-settings-changed", s);
     // Behaviour settings (e.g. browser lyric consent) change what is
@@ -790,9 +788,7 @@ pub fn set_browser_lyrics(choice: BrowserLyrics, state: State<'_, AppState>, app
         rt.update_settings(settings.clone());
         settings
     };
-    state
-        .players
-        .set_lookups_allowed(choice == BrowserLyrics::Allow);
+    state.players.set_browser_lyrics(choice);
     crate::apply_presence_settings(&state.presence, &settings.behavior);
     let _ = app.emit("app-settings-changed", settings);
     crate::refresh_playback_now(&app);
