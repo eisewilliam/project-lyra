@@ -450,14 +450,14 @@ impl LyricSource for LrclibClient {
         // artist ("Ayra Starr, Danny Ocean") where lrclib files the track
         // under the lead artist, so the full string finds nothing. Scoring
         // still requires the candidate's artist to fit the full credit.
-        if plain_fallback.is_none() {
-            if let Some(lead) = lead_artist(&track.artist) {
-                let records = self.search_records(&search_title, lead).await?;
-                if let Some(best) = pick_best_record(records, track, &track_variants, duration_sec)
-                {
-                    if let Some(doc) = into_document(&track.uri, best)? {
+        if let Some(lead) = lead_artist(&track.artist) {
+            let records = self.search_records(&search_title, lead).await?;
+            if let Some(best) = pick_best_record(records, track, &track_variants, duration_sec) {
+                if let Some(doc) = into_document(&track.uri, best)? {
+                    if !doc.lines.is_empty() {
                         return Ok(Some(doc));
                     }
+                    plain_fallback.get_or_insert(doc);
                 }
             }
         }
@@ -1474,6 +1474,29 @@ mod tests {
         };
         let doc = client.fetch(&track).await.unwrap().unwrap();
         assert_eq!(doc.lines[0].text, "Timed");
+    }
+
+    #[tokio::test]
+    async fn lead_artist_timed_lyrics_win_over_untimed_ones_for_the_full_credit() {
+        const UNTIMED: &str = r#"[{"trackName":"Song","artistName":"Artist, Guest","duration":180,"plainLyrics":"Untimed"}]"#;
+        let track = TrackRef {
+            artist: "Artist, Guest".into(),
+            ..track()
+        };
+        let client = server(vec![
+            (404, "{}"),
+            (200, UNTIMED),
+            (
+                200,
+                r#"[{"trackName":"Song","artistName":"Artist","duration":180,"syncedLyrics":"[00:01.00]Timed"}]"#,
+            ),
+        ]);
+        let doc = client.fetch(&track).await.unwrap().unwrap();
+        assert_eq!(doc.lines[0].text, "Timed");
+
+        let client = server(vec![(404, "{}"), (200, UNTIMED), (200, "[]")]);
+        let doc = client.fetch(&track).await.unwrap().unwrap();
+        assert_eq!(doc.plain_lyrics.as_deref(), Some("Untimed"));
     }
 
     #[test]

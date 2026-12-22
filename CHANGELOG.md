@@ -44,6 +44,8 @@ the 0.3.0 betas and release candidate below.
 
 ### Fixed
 
+- Songs credited to several artists show synced lyrics more often: Lyra keeps
+  looking under the main artist when it has only found lyrics without timing.
 - Lyrics files and lyrics from LRCLIB that carry a timing correction (an
   `[offset:]` tag) now use it. If you adjusted the sync of such a song
   yourself, you may need to reset it.
