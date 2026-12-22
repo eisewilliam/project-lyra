@@ -44,6 +44,9 @@ the 0.3.0 betas and release candidate below.
 
 ### Fixed
 
+- Lyrics files and lyrics from LRCLIB that carry a timing correction (an
+  `[offset:]` tag) now use it. If you adjusted the sync of such a song
+  yourself, you may need to reset it.
 - Settings, window positions and lyric sync adjustments changed in quick
   succession always keep the last change.
 - On macOS, the Marquee and main window no longer grow in memory during long
