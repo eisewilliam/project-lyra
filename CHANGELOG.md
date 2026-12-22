@@ -44,6 +44,9 @@ the 0.3.0 betas and release candidate below.
 
 ### Fixed
 
+- With players that don't report where they are in a song, such as VLC or
+  foobar2000 on Windows, lyrics no longer stay stuck on the first line. The
+  main window shows them as plain lyrics instead.
 - When Lyra can't tell whether something playing in your browser is music, it
   now asks once whether it may look up lyrics to find out, instead of only
   saying it isn't following it.

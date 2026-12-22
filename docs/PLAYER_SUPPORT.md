@@ -27,7 +27,8 @@ Feature columns:
   capabilities; they are not separate test results for every control.
 - **Track**: title, artist, album and duration are detected.
 - **Synced**: the player reports a position, so lyrics follow the song.
-  Without it Lyra cannot sync lyrics yet; approximate sync is planned (🚧).
+  Without it Lyra cannot sync lyrics yet and shows them as plain lyrics in the
+  main window; approximate sync is planned (🚧).
 - **Play/pause**, **Skip** (next/previous), **Seek**: controls Lyra can send.
   Surfaces disable controls a player does not support.
 - **Artwork**: cover art shown in surfaces.
