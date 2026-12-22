@@ -10,7 +10,7 @@ offered it as an update.
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-19
+## [0.3.0] - 2026-12-23
 
 Lyra 0.3.0 adds tap-to-sync lyric editing, Marquee edge docking and quick
 actions, Discord presence, choosing or importing custom lyrics, a compact
