@@ -1,6 +1,7 @@
 use crate::marquee_size;
+use lyra_core::storage::OrderedFile;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -216,20 +217,20 @@ impl Default for UiState {
 }
 
 pub struct UiStateStore {
-    path: PathBuf,
+    file: OrderedFile,
     inner: Mutex<UiState>,
 }
 
 impl UiStateStore {
     pub fn load(dir: &Path) -> Self {
-        let path = dir.join("ui_state.json");
-        let mut state = std::fs::read_to_string(&path)
+        let file = OrderedFile::new(dir.join("ui_state.json"));
+        let mut state = std::fs::read_to_string(file.path())
             .ok()
             .and_then(|s| serde_json::from_str::<UiState>(&s).ok())
             .unwrap_or_default();
         state.migrate_legacy_marquee_size();
         Self {
-            path,
+            file,
             inner: Mutex::new(state),
         }
     }
@@ -251,25 +252,21 @@ impl UiStateStore {
     pub fn mutate<F: FnOnce(&mut UiState)>(&self, f: F) -> UiState {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         f(&mut guard);
-        let snap = guard.clone();
-        drop(guard);
-        self.save(&snap);
-        snap
+        // Saved under the lock, so saves are ordered as the changes were.
+        self.save(&guard);
+        guard.clone()
     }
 
     fn save(&self, state: &UiState) {
-        let path = self.path.clone();
-        let state = state.clone();
+        // Compact JSON — file is not user-edited and sliders can fire many
+        // mutate-save cycles per drag. to_string is ~3-5× faster than
+        // to_string_pretty and writes a smaller file.
+        let Ok(json) = serde_json::to_string(state) else {
+            return;
+        };
+        let write = self.file.write(json);
         tauri::async_runtime::spawn(async move {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            // Compact JSON — file is not user-edited and sliders can fire many
-            // mutate-save cycles per drag. to_string is ~3-5× faster than
-            // to_string_pretty and writes a smaller file.
-            if let Ok(json) = serde_json::to_string(&state) {
-                let _ = std::fs::write(path, json);
-            }
+            let _ = write();
         });
     }
 }

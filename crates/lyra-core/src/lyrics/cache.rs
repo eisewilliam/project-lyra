@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::{LyricDocument, LyricSourceKind, LyricsOrigin};
 use crate::lyrics::parser;
+use crate::storage::write_atomically;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 
@@ -322,18 +323,6 @@ impl LyricCache {
     fn stem(track_key: &str) -> String {
         urlencoding::encode(track_key).to_string()
     }
-}
-
-/// Write through a temporary file, so a crash never leaves half a file.
-fn write_atomically(path: &Path, contents: &str) -> Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, contents)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })?;
-    Ok(())
 }
 
 fn remove_if_present(path: &Path) -> Result<()> {

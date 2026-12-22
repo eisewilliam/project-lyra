@@ -1,6 +1,7 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::storage::OrderedFile;
 use anyhow::Result;
 
 /// Per-track manual lyric timing offset, in milliseconds.
@@ -11,18 +12,18 @@ use anyhow::Result;
 /// and re-applies whenever the same track plays again.
 #[derive(Clone)]
 pub struct OffsetStore {
-    path: PathBuf,
+    file: OrderedFile,
     offsets: HashMap<String, i64>,
 }
 
 impl OffsetStore {
     pub fn new(app_support_dir: &Path) -> Self {
-        let path = app_support_dir.join("lyric_offsets.json");
-        let offsets = std::fs::read_to_string(&path)
+        let file = OrderedFile::new(app_support_dir.join("lyric_offsets.json"));
+        let offsets = std::fs::read_to_string(file.path())
             .ok()
             .and_then(|s| serde_json::from_str::<HashMap<String, i64>>(&s).ok())
             .unwrap_or_default();
-        Self { path, offsets }
+        Self { file, offsets }
     }
 
     /// Offset for a track, or 0 when none has been set.
@@ -34,7 +35,7 @@ impl OffsetStore {
     /// the entry so the map doesn't accumulate no-op records.
     pub fn set(&mut self, track_key: &str, offset_ms: i64) {
         self.set_inner(track_key, offset_ms);
-        self.save();
+        let _ = self.save();
     }
 
     pub fn set_sync(&mut self, track_key: &str, offset_ms: i64) {
@@ -50,35 +51,19 @@ impl OffsetStore {
         }
     }
 
-    fn save(&self) {
-        let path = self.path.clone();
-        let offsets = self.offsets.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                let _ = save_offsets(&path, &offsets);
-            });
-        } else {
-            let _ = save_offsets(&path, &offsets);
-        }
+    fn save(&self) -> Result<()> {
+        self.file.save(serde_json::to_string(&self.offsets)?)
     }
 
     fn save_sync(&self) -> Result<()> {
-        save_offsets(&self.path, &self.offsets)
+        self.file.write(serde_json::to_string(&self.offsets)?)()
     }
-}
-
-fn save_offsets(path: &Path, offsets: &HashMap<String, i64>) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string(offsets)?;
-    std::fs::write(path, json)?;
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn tmp_dir() -> PathBuf {
         let nanos = std::time::SystemTime::now()
