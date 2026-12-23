@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { BrandIcon } from '@/utils/brand-icons';
-import { MusicNoteIcon } from '@/utils/lyrics-placeholder-icon';
+import { MusicNoteIcon } from '@/surfaces/music-note-icon';
 
 /**
  * Monochrome mark of the service or app playing media, drawn in the

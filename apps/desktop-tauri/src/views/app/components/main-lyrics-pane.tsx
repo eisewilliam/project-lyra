@@ -3,7 +3,7 @@ import { LyricsPlaceholder } from '@/components/lyrics-placeholder';
 import type { BrowserLyrics, IgnoredMedia, LyricWord } from '@/types/tauri-contracts';
 import type { LyricsPlaceholderState, NotFoundReason } from '@/utils/lyrics-state';
 import type { LineRef, PaintRange, ScreenEdgeMotionMap } from '../types';
-import { getLyricProximityClass } from '../utils';
+import { lyricProximityClass } from '@/surfaces/lyric-words';
 import { LyricLine } from './lyric-line';
 
 export const MainLyricsPane = memo(function MainLyricsPane({
@@ -235,7 +235,7 @@ export const MainLyricsPane = memo(function MainLyricsPane({
                 id={`lyric-line-${index}`}
                 index={index}
                 text={line.text}
-                proximityClass={getLyricProximityClass(index, activeLine)}
+                proximityClass={lyricProximityClass(index, activeLine)}
                 screenEdgeMotion={screenEdgeMotion[index] ?? null}
                 words={words}
                 canSeek={canSeek}

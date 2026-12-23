@@ -1,0 +1,24 @@
+/* Column layout, on top of the stacked one: the player's parts stack too. */
+.player-sidebar {
+  flex-direction: column;
+  padding: calc(48 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u));
+}
+
+.album-art-large {
+  flex: 0 0 auto;
+  width: 60%;
+  max-width: calc(240 * var(--u));
+  max-height: unset;
+}
+
+.lyrics-pane {
+  padding: 0 calc(24 * var(--u)) calc(24 * var(--u));
+}
+
+.lyric-line {
+  font-size: calc(1.6 * var(--rem) * var(--font-scale, 1));
+}
+
+.lyrics-placeholder-card {
+  padding: calc(24 * var(--u)) calc(22 * var(--u));
+}

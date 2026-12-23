@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { WindowProgress } from '@/surfaces/window';
 import type { TrackRef } from '@/types/tauri-contracts';
 import type { PositionBaseline } from '@/utils/playback-sync';
 import { playbackSeekMs } from '@/utils/tauri-commands';
@@ -63,7 +64,7 @@ export function ProgressBar({
   const durationKnown = durationMs > 0;
   const isIndeterminate = hasTrack && !durationKnown;
   const durationLabel = isIndeterminate ? '–:––' : formatMs(durationMs);
-  let trackStateClass = '';
+  let trackStateClass: '' | 'is-placeholder' | 'is-indeterminate' | 'is-readonly' = '';
   if (!hasTrack) trackStateClass = 'is-placeholder';
   else if (isIndeterminate) trackStateClass = 'is-indeterminate';
   else if (!canSeek) trackStateClass = 'is-readonly';
@@ -162,54 +163,47 @@ export function ProgressBar({
   const clampedProgress = Math.max(0, Math.min(1, progressPct / 100));
 
   return (
-    <div className="progress-bar">
-      <span className="time-label" ref={positionLabelRef}>{formatMs(clampedPositionMs)}</span>
-      <div
-        className={`progress-track ${trackStateClass}`}
-        ref={progressTrackRef}
-        onMouseDown={onTrackMouseDown}
-        onMouseEnter={(event) => {
+    <WindowProgress
+      positionLabel={formatMs(clampedPositionMs)}
+      durationLabel={durationLabel}
+      progress={clampedProgress}
+      state={trackStateClass}
+      positionRef={positionLabelRef}
+      trackRef={progressTrackRef}
+      fillRef={progressFillRef}
+      thumbRef={progressThumbRef}
+      trackProps={{
+        onMouseDown: onTrackMouseDown,
+        onMouseEnter: (event) => {
           if (!durationKnown) return;
           hoverRef.current = true;
           updatePreview(event.clientX);
-        }}
-        onMouseMove={(event) => {
+        },
+        onMouseMove: (event) => {
           if (hoverRef.current) updatePreview(event.clientX);
-        }}
-        onMouseLeave={() => {
+        },
+        onMouseLeave: () => {
           hoverRef.current = false;
           hidePreview();
-        }}
-        onKeyDown={handleProgressKeyDown}
-        role="slider"
-        tabIndex={hasTrack && canSeek && durationKnown ? 0 : -1}
-        aria-label="Playback progress"
-        aria-readonly={!canSeek}
-        aria-disabled={!durationKnown}
-        aria-valuemin={0}
-        aria-valuemax={durationMs}
-        aria-valuenow={clampedPositionMs}
-        aria-valuetext={durationKnown
+        },
+        onKeyDown: handleProgressKeyDown,
+        role: 'slider',
+        tabIndex: hasTrack && canSeek && durationKnown ? 0 : -1,
+        'aria-label': 'Playback progress',
+        'aria-readonly': !canSeek,
+        'aria-disabled': !durationKnown,
+        'aria-valuemin': 0,
+        'aria-valuemax': durationMs,
+        'aria-valuenow': clampedPositionMs,
+        'aria-valuetext': durationKnown
           ? `${formatMs(clampedPositionMs)} of ${formatMs(durationMs)}`
-          : formatMs(clampedPositionMs)}
-      >
-        <div
-          className="progress-fill"
-          ref={progressFillRef}
-          style={{ transform: `scaleX(${clampedProgress})` }}
-        ></div>
-        <span
-          className="progress-thumb"
-          ref={progressThumbRef}
-          style={{ left: `${clampedProgress * 100}%` }}
-          aria-hidden="true"
-        />
-      </div>
-      <span className="time-label">{durationLabel}</span>
+          : formatMs(clampedPositionMs),
+      }}
+    >
       <div className="scrub-preview" ref={previewRef} aria-hidden="true">
         <span className="scrub-preview-time" ref={previewTimeRef} />
         <span className="scrub-preview-line" ref={previewLineRef} hidden />
       </div>
-    </div>
+    </WindowProgress>
   );
 }

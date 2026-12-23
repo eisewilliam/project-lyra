@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useCrossfadeSrc } from '@/hooks/use-crossfade-src';
+import { WindowPlayer } from '@/surfaces/window';
 import type { LyricsOrigin, PlaybackCaps, TrackRef } from '@/types/tauri-contracts';
 import { interpolatePosition, type PositionBaseline } from '@/utils/playback-sync';
 import { SyncLyricsPanel } from './sync-lyrics-panel';
@@ -135,11 +136,13 @@ export const PlayerSidebar = memo(function PlayerSidebar({
   }, [showDelayControl]);
 
   return (
-    <section ref={sidebarRef} className="player-sidebar" inert={inert || undefined}>
-      <div className="drag-region" data-tauri-drag-region />
-
-      <div className="album-art-large">
-        <div className={`album-art-frame ${hasTrack && !isPlaying ? 'is-paused' : ''}`}>
+    <WindowPlayer
+      ref={sidebarRef}
+      inert={inert}
+      paused={hasTrack && !isPlaying}
+      lead={<div className="drag-region" data-tauri-drag-region />}
+      artwork={(
+        <>
           {art.previous && (
             <img
               src={art.previous}
@@ -160,10 +163,9 @@ export const PlayerSidebar = memo(function PlayerSidebar({
             onAnimationEnd={art.onEntered}
           />
           {track ? <SourceBadge track={track} canRaise={caps.raise} /> : null}
-        </div>
-      </div>
-
-      <div className="player-controls-bottom">
+        </>
+      )}
+    >
         {showDelayControl ? (
           <div className="sync-control-entry w-full">
             <SyncLyricsPanel
@@ -232,7 +234,6 @@ export const PlayerSidebar = memo(function PlayerSidebar({
           togglePlaying={togglePlaying}
           onSkip={onSkip}
         />
-      </div>
-    </section>
+    </WindowPlayer>
   );
 });

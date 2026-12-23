@@ -1,4 +1,5 @@
 import { SourceIcon } from '@/components/source-icon';
+import { WindowSourceBadge } from '@/surfaces/window';
 import type { TrackRef } from '@/types/tauri-contracts';
 import { mediaSourceLabel, mediaSourceShortName } from '@/utils/media-labels';
 import { sourceBrand } from '@/utils/source-brand';
@@ -21,22 +22,20 @@ export function SourceBadge({
 
   if (!canRaise) {
     return (
-      <span className="source-badge" role="img" aria-label={playingIn} title={playingIn}>
+      <WindowSourceBadge label={playingIn} title={playingIn}>
         <SourceIcon brand={brand} size={16} />
-      </span>
+      </WindowSourceBadge>
     );
   }
 
   const open = `Open ${mediaSourceShortName(track.player, track.platform)}`;
   return (
-    <button
-      type="button"
-      className="source-badge"
-      aria-label={open}
+    <WindowSourceBadge
+      label={open}
       title={`${playingIn}. Click to open.`}
       onClick={() => playbackRaise().catch(noop)}
     >
       <SourceIcon brand={brand} size={16} />
-    </button>
+    </WindowSourceBadge>
   );
 }

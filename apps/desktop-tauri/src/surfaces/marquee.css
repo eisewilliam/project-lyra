@@ -1,0 +1,1095 @@
+.floating-panel {
+  /* Transparency (Settings → Marquee) arrives as `--marquee-transparency`:
+     0 solid, 1 clearest, 0.5 the standard look. Each step should show as
+     much more of the backdrop as the last, on every platform. From it:
+     - `--marquee-solid` (0 from standard up, rising to 1 at solid) fills
+       the tint in below standard;
+     - `--marquee-clear` (0 up to standard, rising to 1) raises the contrast
+       guards that keep the lyrics readable over any backdrop;
+     - `--panel-fade` (1 up to standard) thins the tint and dim past it,
+       and the artwork wash faster (by its square), so the clear steps let
+       go of the cover's colour before its darkness and the lyrics keep
+       their contrast. `--panel-reach`, set per backdrop below, is fitted so
+       the clear steps keep about the same spacing as the solid ones.
+     `--panel-tint`, `--panel-wash` and `--panel-dim` are the standard tint
+     alpha, artwork wash opacity and dim strength, which also differ by
+     backdrop. */
+  --marquee-solid: max(0, calc(1 - 2 * var(--marquee-transparency, 0.5)));
+  --marquee-clear: max(0, calc(2 * var(--marquee-transparency, 0.5) - 1));
+  --panel-fade: calc(1 - var(--panel-reach) * var(--marquee-clear));
+  --panel-tint-rgb: 22 22 26;
+  --panel-tint: 0.4;
+  --panel-reach: 0.26;
+  /* Lengths below are multiples of `--u`, one point of the base design at
+     the chosen size, so the whole layout scales together. Lengths that stay
+     fixed at any size, like the corner radius that matches the native glass,
+     are multiples of `--px` (one pixel unless the page says otherwise). */
+  --panel-wash: 0.65;
+  /* Per-edge roundness factor (1 free, 0 flush when attached; ramps smoothly
+     toward 0.35 as the user peels away from a docked edge). */
+  --edge-top: 1;
+  --edge-right: 1;
+  --edge-bottom: 1;
+  --edge-left: 1;
+  background: rgb(var(--panel-tint-rgb) / calc((var(--panel-tint) + (1 - var(--panel-tint)) * var(--marquee-solid)) * var(--panel-fade)));
+  border-top-left-radius: calc(min(var(--edge-top), var(--edge-left)) * 20 * var(--px, 1px));
+  border-top-right-radius: calc(min(var(--edge-top), var(--edge-right)) * 20 * var(--px, 1px));
+  border-bottom-right-radius: calc(min(var(--edge-bottom), var(--edge-right)) * 20 * var(--px, 1px));
+  border-bottom-left-radius: calc(min(var(--edge-bottom), var(--edge-left)) * 20 * var(--px, 1px));
+  width: 100%;
+  height: 100%;
+  color: white;
+  display: flex;
+  align-items: center;
+  cursor: default;
+  user-select: none;
+  position: relative;
+  overflow: hidden;
+  transition:
+    background 180ms ease,
+    border-top-left-radius 240ms var(--ease-standard),
+    border-top-right-radius 240ms var(--ease-standard),
+    border-bottom-right-radius 240ms var(--ease-standard),
+    border-bottom-left-radius 240ms var(--ease-standard);
+}
+
+/* Hairline edge rim painted as an inset overlay so hiding docked edges never
+   shifts layout by 1px or leaves a hairline gap against the screen bezel. */
+.floating-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  border: 1px solid var(--panel-rim, rgba(255, 255, 255, calc(0.1 + 0.08 * var(--marquee-clear))));
+  box-shadow: var(--panel-rim-highlight, none);
+  transition: border-color 200ms var(--ease-standard);
+}
+
+/* Without native glass a white rim vanishes over light windows: a dark
+   outer line holds the silhouette there, and a top highlight catches the
+   edge over dark ones. */
+:root:not([data-native-glass="true"]) .floating-panel {
+  --panel-rim: rgba(0, 0, 0, 0.42);
+  --panel-rim-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.floating-panel.is-dragging::after {
+  border-color: rgba(255, 255, 255, calc(0.18 + 0.08 * var(--marquee-clear)));
+}
+
+/* Attached edges flatten flush to the display edge (and peel smoothly while
+   being pulled away); corners inherit the smaller adjacent roundness. */
+.floating-panel[data-dock-top="true"] {
+  --edge-top: calc(0.35 * var(--pull-top, 0));
+}
+.floating-panel[data-dock-right="true"] {
+  --edge-right: calc(0.35 * var(--pull-right, 0));
+}
+.floating-panel[data-dock-bottom="true"] {
+  --edge-bottom: calc(0.35 * var(--pull-bottom, 0));
+}
+.floating-panel[data-dock-left="true"] {
+  --edge-left: calc(0.35 * var(--pull-left, 0));
+}
+
+.floating-panel[data-dock-top="true"]::after { border-top-color: transparent; box-shadow: none; }
+.floating-panel[data-dock-right="true"]::after { border-right-color: transparent; }
+.floating-panel[data-dock-bottom="true"]::after { border-bottom-color: transparent; }
+.floating-panel[data-dock-left="true"]::after { border-left-color: transparent; }
+
+/* Live surface-tension peeling tracks the pointer with 0ms lag. */
+.floating-panel[data-pulling="true"] {
+  transition: background 180ms ease;
+}
+
+/* The desktop blur behind the marquee is native glass on macOS
+   (`set_marquee_glass` in macos.rs): a CSS backdrop-filter in a transparent
+   window only blurs the page, never what is behind the window. Over the
+   glass the panel thins its own tint so the glass shows. Liquid Glass
+   (`data-glass-tint`) carries the dark tint itself and in dark appearance
+   already lets through only about a fifth of a white window, so there the
+   page adds nothing at the clearest step and the other steps split that
+   range evenly (measured on macOS 26). Battery saver removes the glass and
+   gets the plain values; Reduce Motion keeps the glass because blur is not
+   motion. */
+:root[data-native-glass="true"]:not([data-low-power="true"]) .floating-panel { --panel-tint: 0.1; --panel-wash: 0.5; --panel-reach: 0.5; }
+:root[data-glass-tint="true"]:not([data-low-power="true"]) .floating-panel { --panel-tint: 0; --panel-wash: 0.4; --panel-dim: 0.7; --panel-reach: 1; }
+/* Over bright windows Liquid Glass turns light, expecting dark text; the host
+   reports it (`data-glass-light`) and the panel keeps a dark tint so white
+   lyrics stay readable. Its steps keep even spacing over a white window. */
+:root[data-glass-tint="true"][data-glass-light="true"]:not([data-low-power="true"]) .floating-panel { --panel-tint: 0.6; --panel-reach: 0.4; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-art.is-spinning { animation: none; }
+}
+:root[data-low-power="true"] .panel-art.is-spinning { animation: none; }
+/* Reduce transparency (an accessibility setting) overrides the slider. The
+   host reports it on macOS; WebView2 answers the media query. */
+:root[data-reduced-transparency="true"] .floating-panel { background: rgb(18, 18, 22); }
+:root[data-reduced-transparency="true"] .marquee-bg-img { opacity: 0.2; }
+:root[data-reduced-transparency="true"] .floating-panel.is-clear .panel-lyrics-stack { filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  :root .floating-panel { background: rgb(18, 18, 22); }
+  :root .marquee-bg-img { opacity: 0.2; }
+  :root .floating-panel.is-clear .panel-lyrics-stack { filter: none; }
+}
+
+/* Subtle directional liquid bezel sheen pulsed via WAAPI on edge attachment. */
+.marquee-dock-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+}
+
+.marquee-dock-sheen[data-sheen-edge="top"] {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.16) 0%, transparent 45%);
+}
+
+.marquee-dock-sheen[data-sheen-edge="bottom"] {
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.16) 0%, transparent 45%);
+}
+
+.marquee-dock-sheen[data-sheen-edge="left"] {
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.16) 0%, transparent 28%);
+}
+
+.marquee-dock-sheen[data-sheen-edge="right"] {
+  background: linear-gradient(to left, rgba(255, 255, 255, 0.16) 0%, transparent 28%);
+}
+
+.marquee-dock-sheen[data-sheen-edge="launch"] {
+  background: radial-gradient(
+    90% 130% at 50% 50%,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.08) 46%,
+    transparent 76%
+  );
+}
+
+:root[data-low-power="true"] .marquee-dock-sheen,
+:root[data-low-power="true"] .marquee-swipe-cue {
+  display: none;
+}
+
+:root[data-low-power="true"] .panel-cover.is-entering,
+:root[data-low-power="true"] .marquee-bg-img.is-entering {
+  animation-duration: 1ms !important;
+}
+
+/* Click opens Lyra; dragging (when unlocked) moves the marquee. */
+.floating-panel.is-dragging {
+  cursor: grabbing;
+}
+
+.floating-panel[data-resize-edge] {
+  cursor: ew-resize;
+}
+
+.marquee-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Same look as a 100% image with blur(40px) and scale(1.6), built like the
+   main window's ambient wash: blur a 10% copy by 4px and scale it 16x. The
+   heavy blur then runs over a tiny texture on its own compositor layer, so
+   the per-frame meter and lyric updates never re-filter the artwork. */
+.marquee-bg-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10%;
+  height: 10%;
+  object-fit: cover;
+  filter: blur(calc(4 * var(--px, 1px))) saturate(160%);
+  transform: translate(-50%, -50%) scale(16);
+  opacity: calc(var(--panel-wash, 0.65) * var(--panel-fade, 1) * var(--panel-fade, 1));
+  will-change: transform;
+}
+
+.marquee-bg-img.marquee-bg-previous {
+  z-index: 0;
+}
+
+.marquee-bg-img.is-entering {
+  z-index: 1;
+  animation: marquee-art-crossfade 360ms var(--ease-standard) both;
+}
+
+.marquee-bg-dimmer {
+  z-index: 2;
+  /* Appearance → Background darkness (`--bg-darkness`, 0..1) scales the dim.
+     The default 0.6 reproduces the original gradient exactly; 0 lets the
+     artwork wash show fully, 1 deepens it (alpha caps at 1). */
+  --marquee-dim: calc(var(--bg-darkness, 0.6) / 0.6 * var(--panel-dim, 1) * var(--panel-fade, 1));
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(10, 10, 12, calc(0.2 * var(--marquee-dim))),
+      rgba(10, 10, 12, calc(0.7 * var(--marquee-dim)))
+    );
+}
+
+/* Contrast guard for the lyrics themselves once the panel is clearer than
+   standard: a soft shadow builds a dark haze only where there are words, so
+   the rest of the panel stays clear while white text keeps its contrast over
+   a white window. A filter rather than text-shadow, so the word wipe's
+   transparent glyph fill isn't darkened from inside.
+
+   Exactly one drop-shadow: WebKit composites a single one onto the lines'
+   layers, but paints a chain in software, which skips any line on its own
+   layer. Each new line rises in on its own layer, so with a chain it arrived
+   without the guard and darkened once the rise ended. */
+.floating-panel.is-clear .panel-lyrics-stack {
+  filter: drop-shadow(0 1px calc(8 * var(--px, 1px)) rgba(0, 0, 0, var(--marquee-clear)));
+}
+.floating-panel.is-clear .panel-lyric-active {
+  text-shadow: none;
+}
+:root[data-low-power="true"] .floating-panel.is-clear .panel-lyrics-stack {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+}
+
+.panel-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  /* Docked under a MacBook notch the window is taller by the notch's height
+     and the content sits below it (`--marquee-notch-inset`, set by the host
+     fit). */
+  padding: var(--marquee-notch-inset, 0px) calc(20 * var(--u)) 0;
+  box-sizing: border-box;
+  gap: calc(16 * var(--u));
+  translate: calc(var(--pull-x, 0) * 5 * var(--px, 1px) + var(--swipe-x, 0px)) calc(var(--pull-y, 0) * 5 * var(--px, 1px));
+  transition:
+    translate 220ms var(--ease-standard),
+    padding 220ms var(--ease-standard);
+}
+
+.floating-panel[data-pulling="true"] .panel-content,
+.floating-panel[data-swiping] .panel-content {
+  transition: padding 220ms var(--ease-standard);
+}
+
+.marquee-swipe-cue {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%) scale(0.9);
+  transition:
+    opacity 180ms var(--ease-standard),
+    transform 180ms var(--ease-standard);
+}
+
+.marquee-swipe-cue.is-prev { left: calc(8 * var(--u)); }
+.marquee-swipe-cue.is-next { right: calc(8 * var(--u)); }
+
+.floating-panel[data-swiping="previous"] .marquee-swipe-cue.is-prev,
+.floating-panel[data-swiping="next"] .marquee-swipe-cue.is-next {
+  opacity: calc(0.25 + 0.65 * var(--swipe-progress, 0));
+  transform: translateY(-50%) scale(calc(0.9 + 0.14 * var(--swipe-progress, 0)));
+  transition: none;
+}
+
+.floating-panel[data-dock-left="true"] .panel-content {
+  padding-left: calc(16 * var(--u));
+}
+
+.floating-panel[data-dock-right="true"] .panel-content {
+  padding-right: calc(16 * var(--u));
+}
+
+.panel-art {
+  position: relative;
+  overflow: hidden;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  border-radius: calc(12 * var(--u));
+  flex-shrink: 0;
+}
+
+.panel-art.is-circle {
+  border-radius: 50%;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.panel-art.is-spinning {
+  animation: spin 8s linear infinite;
+}
+
+.panel-art.is-spinning.is-paused {
+  animation-play-state: paused;
+}
+
+.panel-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.panel-cover-previous {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.panel-cover.is-entering {
+  position: relative;
+  z-index: 1;
+  animation: marquee-art-crossfade 360ms var(--ease-standard) both;
+}
+
+@keyframes marquee-art-crossfade {
+  from { opacity: 0; }
+}
+
+.panel-cover.placeholder {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05)),
+    rgba(255, 255, 255, 0.06);
+}
+
+.panel-lyrics-stack {
+  /* Holds the line handoff's overlays (use-line-handoff.ts). */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-lyrics-stack.is-placeholder {
+  gap: 0;
+}
+
+.panel-lyric-active {
+  font-size: calc(16 * var(--u) * var(--font-scale, 1));
+  font-weight: 700;
+  color: var(--lyric-color, #fff);
+  white-space: nowrap;
+  overflow: hidden;
+  /* Room inside the clip for diacritics and the intro shadows, without
+     moving the line. */
+  padding-block: 0.25em;
+  margin-block: -0.25em;
+  letter-spacing: -0.02em;
+  transition: color 220ms ease, opacity 220ms ease, text-shadow 220ms ease;
+  /* Re-keyed per line in the view, so this enter animation replays on every
+     line change — a fade + gentle rise instead of an instant text swap. */
+  animation: lyric-line-enter 360ms var(--ease-standard);
+}
+
+.panel-lyric-active.is-preroll {
+  color: rgba(255, 255, 255, 0.68);
+  opacity: 0.84;
+  text-shadow: 0 calc(2 * var(--px, 1px)) calc(8 * var(--px, 1px)) rgba(0, 0, 0, 0.28);
+}
+
+.panel-lyric-active.is-track-intro {
+  color: rgba(255, 255, 255, 0.96);
+  text-shadow: 0 calc(2 * var(--px, 1px)) calc(12 * var(--px, 1px)) rgba(0, 0, 0, 0.42);
+  text-overflow: ellipsis;
+}
+
+.panel-lyric-content {
+  display: inline-block;
+  min-width: max-content;
+  max-width: none;
+  will-change: transform;
+  transition: transform 260ms var(--ease-standard);
+}
+
+/* Registered --word-progress is animated natively and resynced to playback;
+   older webviews receive the same values through the shared frame loop. */
+.panel-lyric-active .lyric-word {
+  --unsung: color-mix(in srgb, var(--lyric-color, #ffffff) 55%, transparent);
+  display: inline;
+  color: transparent;
+  background-image: linear-gradient(
+    to right,
+    var(--lyric-color, #ffffff) 0%,
+    var(--lyric-color, #ffffff) calc(var(--word-progress, 0) * 100%),
+    var(--unsung) calc(var(--word-progress, 0) * 100%),
+    var(--unsung) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Over a clearer panel, unsung words need more weight to stay legible. */
+.floating-panel.is-clear .panel-lyric-active .lyric-word {
+  --unsung: color-mix(in srgb, var(--lyric-color, #ffffff) 72%, transparent);
+}
+:root[data-glass-light="true"] .floating-panel .panel-lyric-active .lyric-word {
+  --unsung: color-mix(in srgb, var(--lyric-color, #ffffff) 85%, transparent);
+}
+
+.panel-lyric-next {
+  font-size: calc(13.6 * var(--u) * var(--font-scale, 1));
+  font-weight: 600;
+  /* The only read-ahead line: readable at a glance, but kept below the
+     current line's unsung words (55%, 72% when clear) so it never competes
+     with them. A clearer panel lifts it and halves its blur.
+
+     The blur is a centred text-shadow under transparent glyphs, not a
+     filter. When the current line rises in, its compositing layer overlaps
+     this one and WebKit gives this line a layer too, where a filter blur
+     is not drawn: each new next line arrived sharp and blurred once the
+     rise ended. A shadow is painted content, the same on any layer. WebKit
+     draws a shadow's blur lighter than a filter's: 3px matches the old
+     blur(0.75px), measured on screen captures of the panel. */
+  --next-blur: calc(3 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1) * (1 - 0.5 * var(--marquee-clear, 0)));
+  color: transparent;
+  text-shadow: 0 0 var(--next-blur) rgba(255, 255, 255, calc(0.45 + 0.2 * var(--marquee-clear, 0)));
+  white-space: nowrap;
+  overflow: hidden;
+  /* A fade, not an ellipsis: WebKit draws the ellipsis in the transparent
+     glyph colour without the shadow, so the line looked cut mid-letter. */
+  --next-fade: linear-gradient(to right, #000 calc(100% - 24 * var(--u)), transparent);
+  -webkit-mask-image: var(--next-fade);
+  mask-image: var(--next-fade);
+  letter-spacing: -0.01em;
+  animation: lyric-line-enter 360ms var(--ease-standard);
+}
+
+/* Live lines change over through use-line-handoff.ts, from script, so the
+   next line can rise into the current slot. The old current line and the
+   old next line stay on screen as overlays while they hand over. */
+.panel-lyric-active.has-handoff,
+.panel-lyric-next.has-handoff {
+  animation: none;
+}
+
+/* Spanning the container from the first layout lets the redrawn line
+   measure its overflow before the hook places it. */
+.lyric-handoff-outgoing,
+.panel-lyric-next.lyric-handoff-ghost {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+/* The old line is redrawn sung through and fully glided, as it ended. */
+.lyric-handoff-outgoing > .panel-lyric-active {
+  margin-block: 0;
+  animation: none;
+}
+.lyric-handoff-outgoing .panel-lyric-content {
+  transition: none;
+}
+
+/* Shared line-change enter: fade up. Distance is in em so it tracks font size. */
+@keyframes lyric-line-enter {
+  from { opacity: 0; transform: translateY(0.5em); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes lyric-peek-down {
+  from { opacity: 0; transform: translateY(0.42em); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes lyric-peek-up {
+  from { opacity: 0; transform: translateY(-0.42em); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.panel-lyric-active.is-peeking {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.panel-lyric-active.is-peek-down,
+.panel-lyric-next.is-peek-down,
+.panel-lyric-active.is-peek-return-down,
+.panel-lyric-next.is-peek-return-down {
+  animation: lyric-peek-down 220ms var(--ease-standard);
+}
+
+.panel-lyric-active.is-peek-up,
+.panel-lyric-next.is-peek-up,
+.panel-lyric-active.is-peek-return-up,
+.panel-lyric-next.is-peek-return-up {
+  animation: lyric-peek-up 220ms var(--ease-standard);
+}
+
+.panel-lyric-next.is-track-intro {
+  color: rgba(255, 255, 255, 0.7);
+  text-shadow: none;
+}
+
+.panel-placeholder {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-width: 0;
+}
+
+.panel-placeholder-indicator {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.78);
+  background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.panel-placeholder-icon {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+}
+
+.panel-placeholder-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(13.6 * var(--u) * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.floating-panel.is-clear .panel-placeholder-label {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.panel-placeholder.is-error .panel-placeholder-label {
+  color: rgba(255, 200, 196, 0.94);
+}
+
+.panel-placeholder-lines {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+}
+
+.panel-placeholder-line {
+  display: block;
+  height: calc(8 * var(--u));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.panel-placeholder-line.primary {
+  width: 72%;
+}
+
+.panel-placeholder-line.secondary {
+  width: 46%;
+}
+
+.panel-placeholder.is-loading .panel-placeholder-line {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
+  background-size: 220% 100%;
+  animation: marquee-shimmer 1.6s linear infinite;
+}
+
+.panel-placeholder.is-loading .panel-placeholder-indicator {
+  animation: marquee-pulse 1.8s var(--ease-standard) infinite;
+}
+
+.panel-placeholder.is-error .panel-placeholder-indicator {
+  color: rgba(255, 184, 178, 0.96);
+  background: radial-gradient(circle at 30% 20%, rgba(255, 69, 58, 0.28), rgba(255, 69, 58, 0.08));
+}
+
+.audio-bars {
+  /* Own layer: per-frame meter changes repaint only this small box. */
+  will-change: transform;
+  display: flex;
+  gap: calc(2 * var(--u));
+  align-items: center; /* Centered animation (grows from both top and bottom) */
+  justify-content: flex-end;
+  height: calc(18 * var(--u));
+  min-width: calc(18 * var(--u)); /* Accommodate 4 wider bars cleanly */
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+/* Bars are drawn at full height and scaled directly in use-audio-visualizer.ts
+   (transform, border-radius, opacity) so per-frame updates never bloat WebKit's
+   MatchedDeclarationsCache via custom properties. */
+.audio-bars .bar {
+  width: calc(3 * var(--u));
+  height: calc(18 * var(--u));
+  transform: scaleY(0.1667);
+  border-radius: calc(1.5 * var(--u)) / calc(9 * var(--u));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.98) 0%,
+      color-mix(in srgb, var(--lyric-color, #ffffff) 82%, rgba(255, 255, 255, 0.8)) 54%,
+      color-mix(in srgb, var(--lyric-color, #ffffff) 70%, transparent) 100%
+    );
+  box-shadow:
+    0 0 calc(6 * var(--px, 1px)) color-mix(in srgb, var(--lyric-color, #ffffff) 30%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  opacity: 0.36;
+  transform-origin: center; /* Scale/grow from center */
+  transition:
+    transform 84ms linear,
+    border-radius 84ms linear,
+    opacity 120ms ease;
+}
+
+.audio-bars.is-playing .bar {
+  transition: none; /* Disable transitions when active to let 60fps JS update smoothly without jank */
+}
+
+.audio-bars.is-paused .bar {
+  transform: scaleY(0.1667);
+  border-radius: calc(1.5 * var(--u)) / calc(9 * var(--u));
+  opacity: 0.36;
+  box-shadow: none;
+  transition: transform 0.2s ease, border-radius 0.2s ease, opacity 0.2s ease;
+}
+
+@keyframes marquee-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -20% 0; }
+}
+
+@keyframes marquee-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-placeholder.is-loading .panel-placeholder-line,
+  .panel-placeholder.is-loading .panel-placeholder-indicator,
+  .panel-lyric-content,
+  .panel-lyric-active,
+  .panel-lyric-next,
+  .marquee-peek-pill,
+  .marquee-status-pill,
+  .marquee-peek-pill-timer,
+  .floating-panel,
+  .floating-panel::after,
+  .panel-content {
+    animation: none !important;
+    transition: none;
+  }
+  .panel-content {
+    translate: none !important;
+  }
+  .marquee-dock-sheen,
+  .marquee-swipe-cue {
+    display: none;
+  }
+  .panel-cover.is-entering,
+  .marquee-bg-img.is-entering {
+    animation-duration: 1ms !important;
+  }
+  .audio-bars .bar {
+    transition: transform 180ms linear, border-radius 180ms linear, opacity 180ms linear;
+  }
+  /* No rise — show the new line in place, instantly. */
+  .panel-lyric-active,
+  .panel-lyric-next {
+    transform: none !important;
+  }
+}
+
+/* One line (Settings → Marquee → Lines): a shorter panel, tighter fit. */
+.floating-panel.is-compact .panel-lyric-next {
+  display: none !important;
+}
+.floating-panel.is-compact .panel-art {
+  width: calc(30 * var(--u)) !important;
+  height: calc(30 * var(--u)) !important;
+}
+.floating-panel.is-compact .panel-art:not(.is-circle) {
+  border-radius: calc(9 * var(--u));
+}
+.floating-panel.is-compact .panel-content {
+  padding: var(--marquee-notch-inset, 0px) calc(15 * var(--u)) 0 !important;
+  gap: calc(10 * var(--u)) !important;
+}
+.floating-panel.is-compact[data-dock-left="true"] .panel-content {
+  padding-left: calc(10 * var(--u)) !important;
+}
+.floating-panel.is-compact[data-dock-right="true"] .panel-content {
+  padding-right: calc(10 * var(--u)) !important;
+}
+.floating-panel.is-compact .panel-placeholder-indicator {
+  width: calc(24 * var(--u)) !important;
+  height: calc(24 * var(--u)) !important;
+}
+.floating-panel.is-compact .panel-placeholder-icon {
+  width: calc(12 * var(--u)) !important;
+  height: calc(12 * var(--u)) !important;
+}
+.floating-panel.is-compact .panel-placeholder-label {
+  font-size: calc(12.5 * var(--u) * var(--font-scale, 1));
+}
+.floating-panel.is-compact .panel-placeholder-lines {
+  gap: calc(4 * var(--u)) !important;
+}
+.floating-panel.is-compact .panel-placeholder-line {
+  height: calc(5 * var(--u)) !important;
+}
+.floating-panel.is-compact .marquee-meter {
+  transform: scale(0.8);
+  transform-origin: center right;
+  margin-left: calc(-4 * var(--u));
+}
+
+/* Progress Ring Overlay Styles */
+/* One unit of the 46-unit view box is one point at full size: the ring runs
+   2pt outside the cover, concentric with its corners, and both shapes are
+   paths that start at the top centre and run clockwise. */
+.progress-ring-svg {
+  position: absolute;
+  inset: calc(-3 * var(--u));
+  width: calc(100% + 6 * var(--u));
+  height: calc(100% + 6 * var(--u));
+  z-index: 10;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.progress-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1.5px;
+}
+
+.progress-ring-fill {
+  fill: none;
+  stroke: var(--lyric-color, #ffffff);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 calc(2 * var(--px, 1px)) rgba(255, 255, 255, 0.3));
+}
+
+/* ── Hover controls ─────────────────────────────────────────────────────────
+   The meter and the transport glyph share a slot. On hover the bars fold down
+   and the glyph rises in their place over a soft disc; leaving reverses it
+   just as quickly (every hover transition here is ≤ 250 ms). Pointer-driven
+   state only, so it costs nothing until the pointer arrives. */
+.marquee-meter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  flex-shrink: 0;
+}
+
+.marquee-meter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.marquee-meter .audio-bars {
+  justify-content: center;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.marquee-glyph {
+  --glyph-size: calc(18 * var(--u));
+  position: absolute;
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-base) var(--ease-standard);
+}
+
+.panel-art-container[role="button"]:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: calc(4 * var(--u));
+}
+
+/* The shadow and top highlight live on the frame, which never turns, so a
+   spinning cover doesn't carry its lighting around with it. */
+.panel-art-container {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: calc(12 * var(--u));
+  box-shadow: 0 calc(8 * var(--px, 1px)) calc(16 * var(--px, 1px)) rgba(0, 0, 0, 0.5);
+  transition: transform var(--duration-fast) var(--ease-control);
+}
+
+.panel-art-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.panel-art-container[role="button"] .panel-art {
+  transition: filter var(--duration-fast) var(--ease-control);
+}
+
+/* Gated on the panel's own hover state: on macOS a DOM :hover can stick
+   after the pointer leaves (see use-interaction.ts). */
+.floating-panel.is-hovered .panel-art-container[role="button"]:hover .panel-art {
+  filter: brightness(1.08);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel-art-container[role="button"]:active {
+    transform: scale(0.96);
+    transition-duration: 65ms;
+  }
+}
+
+.panel-art-container.is-circle {
+  border-radius: 50%;
+}
+
+.floating-panel.is-compact .panel-art-container {
+  border-radius: calc(9 * var(--u));
+}
+
+.floating-panel.is-compact .panel-art-container.is-circle {
+  border-radius: 50%;
+}
+
+.floating-panel.is-hovered .marquee-meter.can-toggle::before,
+.marquee-meter.can-toggle:focus-visible::before,
+.marquee-meter.can-toggle[data-pressed]::before {
+  opacity: 1;
+}
+
+.floating-panel.is-hovered .marquee-meter.can-toggle .audio-bars,
+.marquee-meter.can-toggle:focus-visible .audio-bars,
+.marquee-meter.can-toggle[data-pressed] .audio-bars {
+  opacity: 0;
+}
+
+.floating-panel.is-hovered .marquee-meter.can-toggle .marquee-glyph,
+.marquee-meter.can-toggle:focus-visible .marquee-glyph,
+.marquee-meter.can-toggle[data-pressed] .marquee-glyph {
+  opacity: 1;
+}
+
+.marquee-meter.can-toggle:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.floating-panel.is-hovered .marquee-meter.can-toggle:hover:not([data-pressed])::before {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.marquee-meter.can-toggle[data-pressed]::before {
+  background: rgba(255, 255, 255, 0.24);
+  transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marquee-meter.can-toggle[data-pressed] .marquee-glyph {
+    transform: scale(0.9);
+    transition-duration: 65ms;
+  }
+}
+
+
+.marquee-resize-handle {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: calc(10 * var(--px, 1px));
+  height: 60%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.marquee-resize-handle.is-left { left: 0; }
+.marquee-resize-handle.is-right { right: 0; }
+
+.marquee-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: 50%;
+  width: calc(3 * var(--px, 1px));
+  border-radius: calc(2 * var(--px, 1px));
+  background: rgba(255, 255, 255, 0.75);
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.marquee-resize-handle.is-near::after {
+  opacity: 0.6;
+}
+
+.floating-panel[data-resize-edge="left"] .marquee-resize-handle.is-left::after,
+.floating-panel[data-resize-edge="right"] .marquee-resize-handle.is-right::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .floating-panel[data-resize-edge="left"] .marquee-resize-handle.is-left::after,
+  .floating-panel[data-resize-edge="right"] .marquee-resize-handle.is-right::after {
+    transform: translateX(-50%) scaleY(1.16);
+  }
+}
+
+/* ── Peek & menu action pills ─────────────────────────────────────────────── */
+
+.floating-panel.is-peeking::after {
+  border-color: rgba(255, 255, 255, calc(0.18 + 0.08 * var(--marquee-clear)));
+}
+
+.marquee-peek-pill,
+.marquee-status-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: calc(4.5 * var(--u)) calc(8 * var(--u));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: calc(10.5 * var(--u));
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.marquee-peek-pill {
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.marquee-peek-pill:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.marquee-peek-pill:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.marquee-peek-pill-label {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes marquee-peek-countdown {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
+
+.marquee-peek-pill-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(2 * var(--px, 1px));
+  background: rgba(255, 255, 255, 0.65);
+  transform-origin: left center;
+  animation: marquee-peek-countdown 3000ms linear forwards;
+  pointer-events: none;
+}
+
+.floating-panel[data-menu-open="true"] .marquee-peek-pill-timer {
+  animation-play-state: paused;
+}
+
+@keyframes marquee-pill-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.marquee-status-pill {
+  pointer-events: none;
+  animation: marquee-pill-in 160ms var(--ease-standard) both;
+}
+
+.floating-panel.is-clear .marquee-peek-pill,
+.floating-panel.is-clear .marquee-status-pill {
+  background: rgba(18, 18, 22, 0.56);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.floating-panel.is-compact .marquee-peek-pill,
+.floating-panel.is-compact .marquee-status-pill {
+  padding: calc(3.5 * var(--u)) calc(6.5 * var(--u));
+  font-size: calc(9.5 * var(--u));
+}
+
+:root[data-low-power="true"] .marquee-peek-pill-timer {
+  display: none;
+}
+
+:root[data-low-power="true"] .marquee-status-pill {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-peek-pill-timer {
+    display: none;
+  }
+}

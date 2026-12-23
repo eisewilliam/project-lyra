@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { GlidingLine, type GlideClock } from '@/components/gliding-line';
 import { VocalCountdown } from '@/components/vocal-countdown';
 import type { DockImpulse, LyricLineSlim, LyricWord, MarqueeDock, VocalCue } from '@/types/tauri-contracts';
-import { TransportGlyph } from '@/components/transport-glyph';
+import { TransportGlyph } from '@/surfaces/transport-glyph';
 import {
   resolveLyricsSurfaceState,
   type LyricsPlaceholderState,
@@ -12,15 +12,16 @@ import {
   getActiveContentKey,
   getCurrentLineFallback,
   getNextLineText,
-  renderLyricContent,
 } from '@/utils/lyric-renderer';
+import { renderLyricContent } from '@/surfaces/lyric-words';
+import { MarqueeArt, MarqueeBackground, MarqueeBars, MarqueeProgressRing } from '@/surfaces/marquee';
 import { PanelPlaceholder } from './components/placeholder';
 import { usePageVisible } from '@/utils/use-page-visible';
 import { useArtworkFallback } from '@/hooks/use-artwork-fallback';
 import { useCrossfadeSrc } from '@/hooks/use-crossfade-src';
 import { useSurfaceAutoHide } from '@/hooks/use-surface-auto-hide';
 import { useWordColouring } from '@/hooks/use-word-colouring';
-import { useLineHandoff, type LineHandoffSelectors } from '@/hooks/use-line-handoff';
+import { MARQUEE_LINES, useLineHandoff } from '@/surfaces/use-line-handoff';
 import { useMarqueeFrame } from '@/hooks/use-marquee-frame';
 import { makeWindowReady } from '@/utils/playback-sync';
 import { useMarqueeInteraction } from './hooks/use-interaction';
@@ -36,19 +37,12 @@ import './marquee.css';
 
 const SURFACE_LABEL = 'marquee';
 const ensureMarqueeWindowReady = makeWindowReady(SURFACE_LABEL);
-const BAR_KEYS = ['bar-left-outer', 'bar-left-inner', 'bar-right-inner', 'bar-right-outer'] as const;
 const DEFAULT_DOCK: MarqueeDock = { top: false, right: false, bottom: false, left: false };
 const EMPTY_LINES: LyricLineSlim[] = [];
 const EMPTY_WORDS: LyricWord[] = [];
 const FEEDBACK_MS = 1400;
 // Matches the next line's edge fade so both lines end the same way.
 const MARQUEE_GLIDE_FADE_PX = 24;
-const RING_CIRCLE_PATH = 'M23 1 A22 22 0 1 1 23 45 A22 22 0 1 1 23 1';
-const HANDOFF_SELECTORS: LineHandoffSelectors = {
-  current: ':scope > .panel-lyric-active',
-  next: ':scope > .panel-lyric-next:not(.lyric-handoff-ghost)',
-};
-const RING_SQUARE_PATH = 'M23 1 H31 A14 14 0 0 1 45 15 V31 A14 14 0 0 1 31 45 H15 A14 14 0 0 1 1 31 V15 A14 14 0 0 1 15 1 Z';
 
 function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -543,7 +537,7 @@ export default function Marquee() {
   const lineContent = renderLyricContent(activeLineWords, wordRefs, currentLineFallback);
   const handoff = useLineHandoff({
     stackRef: lyricsStackRef,
-    selectors: HANDOFF_SELECTORS,
+    selectors: MARQUEE_LINES,
     key: activeContentKey,
     text: vocalCue ? '' : currentLineFallback,
     next: vocalCue ? vocalCue.next_line : getNextLineText(nextLine),
@@ -598,7 +592,7 @@ export default function Marquee() {
       data-dock-left={dock.left ? 'true' : undefined}
       {...handlers}
     >
-      <div className="marquee-background">
+      <MarqueeBackground>
         {art.previous && (
           <img src={art.previous} alt="" className="marquee-bg-img marquee-bg-previous" decoding="async" />
         )}
@@ -611,8 +605,7 @@ export default function Marquee() {
           onError={() => setArtworkError(true)}
           onAnimationEnd={art.onEntered}
         />
-        <div className="marquee-bg-dimmer"></div>
-      </div>
+      </MarqueeBackground>
 
       <div className="marquee-dock-sheen" ref={sheenRef} aria-hidden="true" />
       <span ref={swipeCuePrevRef} className="marquee-swipe-cue is-prev" aria-hidden="true">
@@ -630,7 +623,6 @@ export default function Marquee() {
         {showCover && (
           <div
             className={`panel-art-container ${coverCircle ? 'is-circle' : ''}`}
-            style={{ position: 'relative', flexShrink: 0 }}
             role={caps.raise ? 'button' : undefined}
             tabIndex={caps.raise ? 0 : undefined}
             aria-label={caps.raise ? 'Open player app' : undefined}
@@ -642,7 +634,7 @@ export default function Marquee() {
               }
             } : undefined}
           >
-            <div className={`panel-art ${coverCircle ? 'is-circle' : ''} ${coverSpin ? 'is-spinning' : ''} ${isPlaying ? '' : 'is-paused'}`}>
+            <MarqueeArt circle={coverCircle} spinning={coverSpin} paused={!isPlaying}>
               {art.previous && (
                 <img
                   src={art.previous}
@@ -661,13 +653,8 @@ export default function Marquee() {
                 decoding="async"
                 onError={() => setArtworkError(true)}
               />
-            </div>
-            {showProgressRing && (
-              <svg className="progress-ring-svg" viewBox="0 0 46 46">
-                <path className="progress-ring-bg" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} />
-                <path ref={progressRingRef} className="progress-ring-fill" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} pathLength={100} />
-              </svg>
-            )}
+            </MarqueeArt>
+            {showProgressRing && <MarqueeProgressRing circle={coverCircle} fillRef={progressRingRef} />}
           </div>
         )}
 
@@ -717,20 +704,7 @@ export default function Marquee() {
             }
           } : undefined}
         >
-          <div
-            className={`audio-bars ${barsActive ? 'is-playing' : 'is-paused'}`}
-            aria-hidden="true"
-          >
-            {BAR_KEYS.map((key, i) => {
-              return (
-                <span
-                  key={key}
-                  ref={(el) => { visualizerRefs.current[i] = el; }}
-                  className="bar"
-                />
-              );
-            })}
-          </div>
+          <MarqueeBars active={barsActive} barRefs={visualizerRefs} />
           {canToggle && <TransportGlyph playing={isPlaying} className="marquee-glyph" />}
         </div>
       </div>

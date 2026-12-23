@@ -1,0 +1,12 @@
+/* Wide layout: the cover fits whichever of width/height is tighter, so a
+   short window shrinks the art instead of pushing the transport controls
+   off the bottom edge. The frame carries the size so the source badge stays
+   pinned to the cover's corner. */
+.album-art-large {
+  min-height: 0;
+  container-type: size;
+}
+
+.album-art-large .album-art-frame {
+  width: min(100cqw, 100cqh);
+}
