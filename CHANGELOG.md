@@ -57,8 +57,8 @@ the 0.3.0 betas and release candidate below.
   yourself, you may need to reset it.
 - Settings, window positions and lyric sync adjustments changed in quick
   succession always keep the last change.
-- On macOS, the Marquee and main window no longer grow in memory during long
-  listening sessions or freeze after hours of playback.
+- On macOS, the Marquee, Karaoke and main window no longer grow in memory
+  during long listening sessions or freeze after hours of playback.
 - On macOS, Karaoke's current line has its shadow back, so it stays readable
   over light windows. The shadow sits evenly under every word on every
   platform, so words still to be sung read a little darker than before.

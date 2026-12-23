@@ -2,6 +2,7 @@
 // marquee, karaoke). These were previously copy-pasted into each view; keeping
 // one definition means a sync/interpolation fix lands everywhere at once.
 import type { LyricWord, PlaybackCaps } from '@/types/tauri-contracts';
+import { releaseAnimation } from '@/utils/release-animation';
 import { setSurfaceOccluded, windowReady, type SurfaceLabel } from '@/utils/tauri-commands';
 
 export const BLEND_MS = 500;
@@ -274,7 +275,7 @@ export function createWordAnimations(
     sync,
     stop: () => {
       syncs++;
-      for (const animation of animations) animation.cancel();
+      animations.forEach(releaseAnimation);
     },
   };
 }

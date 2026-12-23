@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { releaseAnimation } from '@/utils/release-animation';
 
 /**
  * How one lyric line hands over to the next:
@@ -235,9 +236,7 @@ export function useLineHandoff({
     Promise.all(animations.map((animation) => animation.finished))
       .then(() => setState((cur) => (cur.seq === seq ? { ...cur, outgoing: null, ghost: null } : cur)))
       .catch(() => undefined);
-    return () => {
-      for (const animation of animations) animation.cancel();
-    };
+    return () => animations.forEach(releaseAnimation);
     // Runs once per handoff; the elements are read when it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.seq]);

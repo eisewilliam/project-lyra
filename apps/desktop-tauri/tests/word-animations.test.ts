@@ -19,6 +19,7 @@ function fixture() {
     currentTime: 0,
     playbackRate: 1,
     playState: 'paused',
+    timeline: {} as AnimationTimeline | null,
     ready: Promise.resolve(),
     play: mock(function (this: { playState: string }) { this.playState = 'running'; }),
     pause: mock(function (this: { playState: string }) { this.playState = 'paused'; }),
@@ -83,11 +84,12 @@ describe('native word animations', () => {
     expect(animations.map((animation) => animation.currentTime)).toEqual([1500, 2000]);
   });
 
-  test('cancels every animation on line replacement or hiding', () => {
+  test('cancels and lets go of every animation on line replacement or hiding', () => {
     const { animations, controller } = fixture();
     controller.sync(true);
     controller.stop();
     expect(animations.every((animation) => animation.cancel.mock.calls.length === 1)).toBe(true);
+    expect(animations.every((animation) => animation.timeline === null)).toBe(true);
   });
 
   test('falls back when the webview cannot animate registered properties', () => {
