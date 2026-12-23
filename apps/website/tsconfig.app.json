@@ -11,6 +11,11 @@
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "moduleDetection": "force",
+    /* The shared surfaces live in the desktop app; their React types come from here. */
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"]
+    },
     "noEmit": true,
     "jsx": "react-jsx",
 
@@ -25,5 +30,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src", "../desktop-tauri/src/surfaces"]
 }

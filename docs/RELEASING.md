@@ -88,7 +88,7 @@ Once all six Apple secrets are configured, prereleases use Developer ID signing 
 4. The **release** workflow then runs three jobs:
    - **prepare** refuses a tag that doesn't match the version or an updater key that is still the placeholder, then creates a draft release with generated notes.
    - **build** builds and uploads all three platforms and signs their update bundles. macOS notarization, when configured, usually adds 5 to 15 minutes.
-   - **publish** checks that the download files and updater signatures exist, labels unsigned macOS prereleases, then publishes the release.
+   - **publish** checks that the download files and updater signatures exist, gives `latest.json` direct download links in place of rate-limited GitHub API ones, labels unsigned macOS prereleases, then publishes the release.
 5. If any build fails, the release stays a draft and nothing reaches users. Fix the problem, then rerun the failed jobs from the workflow run. To rebuild an existing tag with a corrected workflow, run `release` from the updated `main` branch with that tag as input. Keep published version tags unchanged.
 
 To inspect a release before anyone can download it, run the workflow from the **Actions** tab (**release → Run workflow**) with the tag and **Publish** turned off. Publish the draft from the Releases page when it looks right.

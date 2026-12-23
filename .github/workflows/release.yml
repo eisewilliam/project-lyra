@@ -268,6 +268,26 @@ jobs:
                   fi
                   echo "macos_unsigned=$macos_unsigned" >> "$GITHUB_OUTPUT"
 
+            # tauri-action writes api.github.com links, which GitHub limits to 60
+            # anonymous requests an hour per network, so updates fail to download.
+            - name: Use direct download links for updates
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  cd "$(mktemp -d)"
+                  gh release download "$TAG" --pattern latest.json --output original.json
+                  gh release view "$TAG" --json assets > release.json
+                  jq --slurpfile release release.json \
+                      --arg base "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" '
+                      ($release[0].assets | map({(.apiUrl): ($base + .name)}) | add) as $direct
+                      | .platforms[].url |= (
+                          if startswith($base) then .
+                          else $direct[.] // error("No release file for update link \(.)")
+                          end)
+                  ' original.json > latest.json
+                  gh release upload "$TAG" latest.json --clobber
+
             - name: Label the unsigned macOS prerelease
               if: steps.assets.outputs.macos_unsigned == 'true'
               env:

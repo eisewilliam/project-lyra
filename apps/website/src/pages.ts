@@ -1,4 +1,5 @@
-import { siteConfig } from './site-config.ts';
+import { faqs } from './landing/faqs.ts';
+import { platformNames, players, siteConfig, type Platform } from './site-config.ts';
 
 // Every public page: its address, its title and description for search
 // results, and its link-preview text where that differs. Each route's `head`
@@ -15,7 +16,7 @@ export interface PageMeta {
 export const pages = {
   home: {
     path: '/',
-    title: 'Lyra Lyrics by Eiselabs, synced desktop lyrics for Mac, Windows and Linux',
+    title: 'Lyra Lyrics: synced desktop lyrics for Mac, Windows, Linux',
     description: 'Free, open-source lyrics companion for Mac, Windows and Linux. Synced lyrics for whatever’s playing, powered by LRCLIB. Not a streaming app.',
     share: {
       title: 'Lyra — Keep the song in sight',
@@ -69,21 +70,79 @@ export function pageHead(page: PageMeta) {
   };
 }
 
-/** schema.org description of the app, for the home page. */
+const id = (name: string) => `${siteConfig.origin}/#${name}`;
+const license = 'https://opensource.org/licenses/MIT';
+
+/** A script tag carrying schema.org data, safe to put in the HTML. */
+export function jsonLd(data: object) {
+  return { type: 'application/ld+json', children: JSON.stringify(data).replaceAll('<', '\\u003c') };
+}
+
+/**
+ * schema.org description of the home page: the site, its maker, the app, its
+ * source code, and the questions the page answers. Every fact here is also on
+ * the page; there are no ratings or reviews to claim.
+ */
 export function structuredData(version: string = __LYRA_STABLE_VERSION__) {
   return {
     '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'Lyra Lyrics',
-    alternateName: 'Lyra Desktop',
-    applicationCategory: 'MultimediaApplication',
-    operatingSystem: 'macOS, Windows, Linux',
-    ...(version ? { softwareVersion: version } : {}),
-    license: 'https://opensource.org/licenses/MIT',
-    url: siteConfig.origin + '/',
-    downloadUrl: siteConfig.releases + '/latest',
-    codeRepository: siteConfig.repository,
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    author: { '@type': 'Organization', name: 'Eiselabs' },
+    '@graph': [
+      {
+        '@type': 'WebSite', '@id': id('website'), url: siteConfig.origin + '/', name: 'Lyra', alternateName: 'Lyra Lyrics',
+        inLanguage: 'en-GB', publisher: { '@id': id('organization') },
+      },
+      {
+        '@type': 'Organization', '@id': id('organization'), name: 'Eiselabs', url: siteConfig.origin + '/',
+        logo: siteConfig.origin + '/apple-touch-icon.png', sameAs: [siteConfig.repository, siteConfig.maker.profile],
+      },
+      {
+        '@type': 'SoftwareApplication', '@id': id('app'), name: 'Lyra Lyrics', alternateName: 'Lyra',
+        description: pages.home.description,
+        applicationCategory: 'MultimediaApplication', applicationSubCategory: 'Synced lyrics',
+        operatingSystem: 'macOS, Windows, Linux',
+        ...(version ? { softwareVersion: version } : {}),
+        url: siteConfig.origin + '/', downloadUrl: siteConfig.origin + pages.download.path,
+        installUrl: siteConfig.releases + '/latest',
+        image: siteConfig.origin + shareImage, screenshot: siteConfig.origin + shareImage,
+        featureList: [
+          'Synced lyrics for the song that is playing, found automatically',
+          'Word-by-word karaoke highlighting',
+          'A full lyrics window, the Marquee dynamic panel and a karaoke overlay',
+          `Works with ${players.named.join(', ')} and most players in the computer’s media controls`,
+          'Timing adjustments remembered for each song',
+          'No account, telemetry or analytics',
+        ],
+        isAccessibleForFree: true, license,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author: { '@id': id('organization') }, publisher: { '@id': id('organization') },
+      },
+      {
+        '@type': 'SoftwareSourceCode', '@id': id('source'), name: 'Lyra source code', codeRepository: siteConfig.repository,
+        programmingLanguage: ['Rust', 'TypeScript'], license, targetProduct: { '@id': id('app') },
+      },
+      {
+        '@type': 'FAQPage', '@id': id('faq'), url: siteConfig.origin + '/#faq',
+        mainEntity: faqs.map(([question, answer]) => ({
+          '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer },
+        })),
+      },
+    ],
   };
+}
+
+/** schema.org breadcrumbs for a page one level below home. */
+export function breadcrumbs(page: PageMeta, name: string) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Lyra', item: siteConfig.origin + '/' },
+      { '@type': 'ListItem', position: 2, name, item: siteConfig.origin + page.path },
+    ],
+  };
+}
+
+/** A platform page's head: its tags and its breadcrumbs. */
+export function platformHead(platform: Platform) {
+  return { ...pageHead(pages[platform]), scripts: [jsonLd(breadcrumbs(pages[platform], `Lyra for ${platformNames[platform]}`))] };
 }

@@ -79,6 +79,56 @@ class ReleaseSigningTests(unittest.TestCase):
                 self.assertEqual(fields.get("tag_name"), env["TAG"])
             self.assertIn("draft=false", updates[-1])
 
+    def test_updates_use_direct_download_links(self):
+        api = "https://api.github.com/repos/test/lyra/releases/assets/"
+        direct = "https://github.com/test/lyra/releases/download/v0.4.0/"
+        assets = [{"apiUrl": api + "1", "name": "Lyra-macos-universal.app.tar.gz"}]
+        mac = {"signature": "signed", "url": direct + "Lyra-macos-universal.app.tar.gz"}
+
+        result, uploaded = self.rewrite_update_links(assets, api + "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(uploaded, {"version": "0.4.0", "platforms": {"darwin": mac}})
+
+        result, uploaded = self.rewrite_update_links(assets, mac["url"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(uploaded["platforms"]["darwin"], mac)
+
+        result, uploaded = self.rewrite_update_links(assets, api + "2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(uploaded)
+
+    def rewrite_update_links(self, assets, url):
+        workflow = (SCRIPT.parent.parent / "workflows" / "release.yml").read_text()
+        step = workflow.split("            - name: Use direct download links for updates\n", 1)[1]
+        step = step.split("\n            - name: ", 1)[0]
+        script = textwrap.dedent(step.split("              run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "assets.json").write_text(json.dumps({"assets": assets}))
+            (root / "original.json").write_text(json.dumps({
+                "version": "0.4.0", "platforms": {"darwin": {"signature": "signed", "url": url}},
+            }))
+            gh = root / "gh"
+            gh.write_text(
+                "#!/bin/sh\n"
+                'case "$2" in\n'
+                f'  download) cp "{root}/original.json" original.json ;;\n'
+                f'  view) cat "{root}/assets.json" ;;\n'
+                f'  upload) cp latest.json "{root}/uploaded.json" ;;\n'
+                "esac\n"
+            )
+            gh.chmod(0o755)
+            env = {
+                "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                "TAG": "v0.4.0",
+                "GITHUB_REPOSITORY": "test/lyra",
+            }
+            result = subprocess.run(
+                ["bash", "-e", "-c", script], env=env, capture_output=True, text=True,
+            )
+            uploaded = root / "uploaded.json"
+            return result, json.loads(uploaded.read_text()) if uploaded.exists() else None
+
     def test_unsigned_build_omits_apple_certificate_environment(self):
         # Tauri imports APPLE_CERTIFICATE even when it is present but empty.
         workflow = SCRIPT.parent.parent / "workflows" / "release.yml"

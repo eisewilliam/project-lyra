@@ -121,3 +121,31 @@ test("leaves non-HTML files untouched", async () => {
   const response = await worker.fetch(new Request("https://lyra.eiselabs.com/robots.txt"), site({ "/robots.txt": "User-agent: *" }));
   assert.equal(await response.text(), "User-agent: *");
 });
+
+// GitHub's API stands in for the network; each test puts fetch back.
+const withGitHub = async (answer, run) => {
+  const original = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input, init) => { requests.push({ url: input, init }); return answer(); };
+  try { await run(requests); } finally { globalThis.fetch = original; }
+};
+
+test("answers the repository's star count from GitHub", async () => {
+  await withGitHub(() => Response.json({ stargazers_count: 128 }), async (requests) => {
+    const response = await worker.fetch(get("https://lyra.eiselabs.com/api/github-stars", { accept: "*/*" }), site());
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { stars: 128 });
+    assert.match(response.headers.get("cache-control"), /max-age=3600/);
+    assert.equal(requests[0].url, "https://api.github.com/repos/eisewilliam/project-lyra");
+    assert.equal(requests[0].init.headers["user-agent"], "lyra-website");
+  });
+});
+
+test("reports no star count when GitHub doesn't answer", async () => {
+  await withGitHub(() => new Response("rate limited", { status: 403 }), async () => {
+    const response = await worker.fetch(get("https://lyra.eiselabs.com/api/github-stars", { accept: "*/*" }), site());
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { stars: null });
+    assert.match(response.headers.get("cache-control"), /max-age=300\b/);
+  });
+});

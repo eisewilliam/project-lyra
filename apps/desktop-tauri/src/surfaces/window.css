@@ -1,0 +1,975 @@
+/* Lyra's main window: ambient wash, player sidebar, lyric reel and
+   placeholders. Lengths are multiples of `--u` (one app point) and `--rem`
+   (the text size); `--window-w` and `--window-h` are the window's size, the
+   viewport's unless the page draws the window somewhere else. This sheet is
+   the wide layout; window-wide.css, window-stacked.css and window-column.css
+   adjust it, and whoever draws the window decides when each applies. */
+.lyra-window {
+  --main-focus-ring: rgba(255, 255, 255, 0.56);
+  --main-control-bg: rgba(255, 255, 255, 0.08);
+  --main-control-bg-hover: rgba(255, 255, 255, 0.14);
+  --main-control-bg-active: rgba(255, 255, 255, 0.2);
+  --main-control-border: rgba(255, 255, 255, 0.14);
+  --main-primary-bg: rgba(255, 255, 255, 0.92);
+  --main-primary-bg-hover: #fff;
+  --main-primary-ink: rgb(22, 22, 26);
+  --main-error-text: rgba(255, 184, 178, 0.94);
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  background: rgb(22, 22, 26);
+  color: white;
+  position: relative;
+  transition: background var(--duration-base) var(--ease-control);
+}
+
+/*
+  Ambient Background Layer (Color Bounce)
+  Sits behind everything and glows with the cover art colors.
+*/
+.ambient-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* `.ambient-art` is artwork that is not an image. */
+.ambient-bg img,
+.ambient-bg .ambient-art {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+  object-fit: cover;
+  /* Massive blur and scaling to create a cinematic gradient wash.
+     Blurring a tiny fixed 80px image and scaling it up by 20x is extremely cheap,
+     avoiding expensive full-window blur recalculations on resize. */
+  filter: blur(calc(6 * var(--u))) saturate(160%);
+  transform: translate(-50%, -50%) scale(20);
+  opacity: 0.65;
+  will-change: transform;
+}
+
+.ambient-dimmer {
+  position: absolute;
+  inset: 0;
+  /* A dark vignette to ensure text stays readable while edges glow.
+     `--bg-darkness` (the "Background darkness" setting, 0..1) scales the
+     overall strength of the dim. */
+  opacity: var(--bg-darkness, 0.6);
+  background: radial-gradient(circle at center, rgba(10,10,12,0.1) 0%, rgba(10,10,12,0.65) 100%),
+              linear-gradient(to bottom, rgba(0,0,0,0.1), rgba(0,0,0,0.5));
+}
+
+/* 
+  Left Pane: Sidebar
+*/
+.player-sidebar {
+  width: 45%;
+  max-width: calc(500 * var(--u));
+  min-width: calc(380 * var(--u));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(64 * var(--u)) calc(48 * var(--u)) calc(48 * var(--u));
+  position: relative;
+  /* Above the ambient background, and above the lyrics pane so the track
+     menu and scrub preview can extend over it. The pane clips its own
+     content, so nothing of it ever needs to sit above the sidebar. */
+  z-index: 2;
+}
+
+/* Large Sidebar Album Art */
+.album-art-large {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-height: calc(520 * var(--u));
+  margin: auto 0;
+}
+
+.album-art-frame {
+  position: relative;
+  width: 100%;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep cover sampling consistent when the Sync animation releases its transform. */
+  :root[data-surface-visible="true"]:not([data-low-power="true"]) .album-art-frame {
+    will-change: translate, scale;
+  }
+}
+
+.album-art-frame.is-paused {
+  transform: scale(0.95);
+}
+
+.album-art-frame .album-cover {
+  transition: box-shadow var(--duration-base) var(--ease-standard);
+}
+
+/* Track change: the new cover fades in over the old one, which stays
+   underneath (same box, no shadow of its own) until the fade completes. */
+.album-cover-previous {
+  position: absolute;
+  inset: 0;
+  box-shadow: none !important;
+}
+
+.album-cover.is-entering {
+  position: relative;
+  animation: art-crossfade 420ms var(--ease-standard) both;
+}
+
+.ambient-bg img.ambient-previous {
+  z-index: 0;
+}
+
+.ambient-bg img.is-entering {
+  z-index: 1;
+  animation: art-crossfade 600ms var(--ease-standard) both;
+}
+
+.ambient-bg .ambient-dimmer {
+  z-index: 2;
+}
+
+@keyframes art-crossfade {
+  from { opacity: 0; }
+}
+
+.album-art-frame.is-paused .album-cover {
+  box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Where the track plays; opens the player when clickable. A neutral chip
+   keeps the mark legible over any artwork; the mark uses the track-title
+   colour. */
+.source-badge {
+  position: absolute;
+  left: calc(12 * var(--u));
+  bottom: calc(12 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  padding: 0;
+  border: none;
+  border-radius: calc(9 * var(--u));
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 calc(6 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, 0.35);
+}
+
+button.source-badge {
+  cursor: default;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+button.source-badge:hover {
+  transform: scale(1.06);
+}
+
+button.source-badge:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--main-focus-ring);
+  outline-offset: calc(3 * var(--u));
+}
+
+.album-cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: calc(12 * var(--u));
+  /* Strong shadow to lift it off the glowing ambient background */
+  box-shadow: 0 calc(24 * var(--u)) calc(64 * var(--u)) rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255,255,255,0.08);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.album-cover.placeholder {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)),
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.12), transparent 45%),
+    rgba(255, 255, 255, 0.05);
+}
+
+/* Bottom Sidebar Info & Transport */
+.player-controls-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: calc(22 * var(--u));
+  padding-top: calc(32 * var(--u));
+}
+
+.track-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: calc(12 * var(--u));
+}
+
+.track-info.is-placeholder .track-meta {
+  max-width: calc(320 * var(--u));
+}
+
+.track-meta-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  width: min(300 * var(--u), 0.6 * var(--window-w, 100vw));
+}
+
+.track-skeleton-line {
+  display: block;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.track-info.is-loading .track-skeleton-line {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
+  background-size: 220% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -20% 0; }
+}
+
+.track-skeleton-line.title {
+  width: calc(182 * var(--u));
+  height: calc(22 * var(--u));
+}
+
+.track-skeleton-line.artist {
+  width: calc(136 * var(--u));
+  height: calc(15 * var(--u));
+}
+
+.track-meta {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+}
+
+.track-meta-text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+}
+
+.track-meta-text.is-entering.is-next {
+  animation: track-meta-in-next 220ms var(--ease-standard);
+}
+
+.track-meta-text.is-entering.is-prev {
+  animation: track-meta-in-prev 220ms var(--ease-standard);
+}
+
+@keyframes track-meta-in-next {
+  from { opacity: 0; transform: translateX(calc(10 * var(--u))); }
+}
+
+@keyframes track-meta-in-prev {
+  from { opacity: 0; transform: translateX(calc(-10 * var(--u))); }
+}
+
+/* Long titles stop at two lines and long artist lists at one, so the
+   progress bar and controls never move; the full text is the tooltip. */
+.track-title {
+  font-size: calc(1.25 * var(--rem));
+  font-weight: 700;
+  margin: 0;
+  color: #fff;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.track-artist {
+  font-size: calc(1 * var(--rem));
+  font-weight: 500;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-actions {
+  display: flex;
+  gap: calc(16 * var(--u));
+  align-items: center;
+  padding-bottom: calc(2 * var(--u));
+}
+
+/* 28px hit area, with a toolbar-style hover fill. */
+.track-action-btn {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  border-radius: calc(7 * var(--u));
+  background: transparent;
+  border: none;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.track-action-btn:not(:disabled):hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.btn-icon:focus-visible,
+.track-action-btn:focus-visible,
+.sync-text-btn:focus-visible,
+.sync-done-btn:focus-visible,
+.sync-tap-skip:focus-visible,
+.sync-nudge-btn:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--main-focus-ring);
+  outline-offset: calc(4 * var(--u));
+}
+
+.track-action-btn:disabled {
+  color: rgba(255, 255, 255, 0.28);
+  cursor: default;
+}
+
+.progress-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  width: 100%;
+}
+
+.time-label {
+  font-size: calc(0.75 * var(--rem));
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  flex: 1;
+  height: calc(4 * var(--u));
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: calc(4 * var(--u));
+  position: relative;
+  cursor: default;
+  transition: height var(--duration-fast) var(--ease-standard);
+}
+
+.progress-track::before {
+  content: '';
+  position: absolute;
+  inset: calc(-8 * var(--u)) 0;
+}
+
+.progress-track:hover,
+.progress-track:active {
+  height: calc(6 * var(--u));
+}
+
+.progress-track.is-placeholder {
+  cursor: default;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.progress-track.is-placeholder:hover,
+.progress-track.is-placeholder:active,
+.progress-track.is-indeterminate:hover,
+.progress-track.is-indeterminate:active {
+  height: calc(4 * var(--u));
+}
+
+/* The followed player reports position but cannot seek. */
+.progress-track.is-readonly {
+  cursor: default;
+}
+
+.progress-track.is-readonly:hover,
+.progress-track.is-readonly:active {
+  height: calc(4 * var(--u));
+}
+
+/* Track known, duration not yet reported: keep the rail, hide the fill. */
+.progress-track.is-indeterminate {
+  cursor: default;
+}
+
+.progress-track.is-indeterminate .progress-fill {
+  opacity: 0;
+}
+
+.progress-fill {
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  border-radius: calc(4 * var(--u));
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.progress-thumb {
+  position: absolute;
+  left: 0%;
+  top: 50%;
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform var(--duration-fast) var(--ease-standard);
+  box-shadow: 0 0 calc(6 * var(--u)) rgba(0, 0, 0, 0.35);
+}
+
+.progress-track:hover .progress-thumb,
+.progress-track:active .progress-thumb,
+.progress-track:focus-visible .progress-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.progress-track:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--main-focus-ring);
+  outline-offset: calc(6 * var(--u));
+  border-radius: calc(4 * var(--u));
+}
+
+.progress-track.is-dragging {
+  height: calc(6 * var(--u));
+}
+
+.progress-track.is-dragging .progress-thumb {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+
+.progress-track.is-seek-pulse .progress-thumb {
+  animation: progress-thumb-pulse 300ms var(--ease-standard);
+}
+
+.progress-track.is-seek-pulse .progress-fill {
+  filter: drop-shadow(0 0 calc(6 * var(--u)) rgba(255, 255, 255, 0.55));
+}
+
+@keyframes progress-thumb-pulse {
+  0% { transform: translate(-50%, -50%) scale(1); }
+  35% { transform: translate(-50%, -50%) scale(1.38); }
+  100% { transform: translate(-50%, -50%) scale(0); }
+}
+
+.progress-track.is-readonly .progress-thumb,
+.progress-track.is-placeholder .progress-thumb,
+.progress-track.is-indeterminate .progress-thumb {
+  transform: translate(-50%, -50%) scale(0);
+}
+
+.transport-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(30 * var(--u));
+  margin-top: calc(8 * var(--u));
+}
+
+.btn-icon {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: none;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: default;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.btn-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-control);
+}
+
+.btn-icon:hover:not(:disabled) {
+  color: #fff;
+}
+
+.btn-icon:hover:not(:disabled)::before {
+  opacity: 1;
+}
+
+.btn-icon:active:not(:disabled)::before {
+  background: rgba(255, 255, 255, 0.16);
+  opacity: 1;
+  transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-icon > * {
+    scale: 1;
+    translate: 0 0;
+    transition:
+      scale 180ms var(--ease-standard),
+      translate 180ms var(--ease-standard);
+  }
+
+  .btn-icon:active:not(:disabled) > * {
+    scale: 0.9;
+    transition-duration: 65ms;
+  }
+
+  .btn-icon.skip.is-prev:active:not(:disabled) > * {
+    translate: calc(-2.5 * var(--u)) 0;
+  }
+
+  .btn-icon.skip.is-next:active:not(:disabled) > * {
+    translate: calc(2.5 * var(--u)) 0;
+  }
+}
+
+.btn-icon:disabled {
+  opacity: 0.35;
+}
+
+.btn-icon.skip {
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.65);
+}
+.btn-icon.skip:hover:not(:disabled) {
+  color: #fff;
+}
+
+/* Play/pause uses the shared TransportGlyph: the bars fold into the triangle
+   in place instead of cross-fading two icons. */
+.btn-icon.play-pause {
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border-radius: 50%;
+}
+
+.btn-icon.play-pause .transport-glyph {
+  --glyph-size: calc(34 * var(--u));
+}
+
+.transport-button-glyph {
+  display: flex;
+}
+
+
+/* 
+  Right Pane: Lyrics Scene
+*/
+.lyrics-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: calc(80 * var(--u)) calc(64 * var(--u)) calc(64 * var(--u)) calc(24 * var(--u));
+  z-index: 1;
+  /* mask-image: linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%); */
+  /* The active line is centred by translating .lyrics-container (the "reel"),
+     not by native scrolling — gives a long, eased glide instead of the abrupt
+     jump that scrollIntoView({behavior:'smooth'}) produces. */
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.lyrics-pane.is-placeholder {
+  align-items: center;
+  overflow: hidden;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.lyrics-pane::-webkit-scrollbar {
+  display: none;
+}
+
+.lyrics-pane:focus {
+  outline: none;
+}
+
+.lyrics-pane:focus-visible .lyric-line.is-keyboard-focus {
+  outline: calc(2 * var(--u)) solid var(--main-focus-ring);
+  outline-offset: calc(6 * var(--u));
+  border-radius: calc(6 * var(--u));
+}
+
+.lyrics-container {
+  display: flex;
+  flex-direction: column;
+  /* Clearly wider than the leading inside a wrapped line, so each line reads
+     as one unit and a two-row line never seems to join the next one. */
+  gap: calc(1.6 * var(--rem) * var(--font-scale, 1));
+  width: 100%;
+  margin: auto 0;
+  padding: calc(0.5 * var(--window-h, 100vh)) 0;
+  position: relative;
+  /* The reel glide. JS sets `transform: translateY(...)` per active line. */
+  transition:
+    transform var(--duration-reel) cubic-bezier(0.4, 0, 0.2, 1),
+    opacity var(--duration-base) var(--ease-standard);
+  will-change: transform;
+}
+
+button.lyric-line {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  outline: none;
+}
+
+button.lyric-line:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--main-focus-ring);
+  outline-offset: calc(4 * var(--u));
+  border-radius: calc(4 * var(--u));
+}
+
+.lyric-line {
+  font-size: calc(2.6 * var(--rem) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  color: rgba(255, 255, 255, 0.4);
+  filter: blur(calc(3.5 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1)));
+  opacity: 0.85;
+  transition:
+    color var(--duration-base) var(--ease-standard),
+    opacity var(--duration-base) var(--ease-standard);
+  /* Blur remains a rest-state visual, but filter is not transitioned. The
+     active handoff stays on opacity/color while the DOM keeps a stable word
+     span structure, avoiding the fullscreen hitch before the word wipe. */
+  scroll-margin-top: calc(0.5 * var(--window-h, 100vh));
+  scroll-margin-bottom: calc(0.5 * var(--window-h, 100vh));
+  cursor: default;
+  user-select: none;
+}
+
+/* Hovering a line (click to seek) brings it nearly into focus. */
+.lyric-line:not(.is-active):hover {
+  color: rgba(255, 255, 255, 0.75);
+  filter: blur(calc(0.75 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1)));
+  opacity: 0.95;
+}
+
+.lyric-line.is-active {
+  color: var(--lyric-color, rgba(255, 255, 255, 1));
+  filter: blur(0px);
+  opacity: 1;
+  text-shadow: 0 calc(4 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, 0.3);
+  will-change: filter, opacity;
+}
+
+.lyric-line.is-passed-1 {
+  filter: blur(calc(1.2 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1)));
+  opacity: 0.52;
+  will-change: filter, opacity;
+}
+
+/* Brightness order, so the eye always lands on the current line: sung words
+   100%, the current line's unsung words 55% (`.lyric-word`), the next line
+   ~40% with a light blur, the previous line ~21%, everything else dimmer
+   and softer. The next line must stay below the unsung words, or it reads
+   as the current line. */
+.lyric-line.is-future-1 {
+  color: rgba(255, 255, 255, 0.5);
+  filter: blur(calc(0.5 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1)));
+  opacity: 0.8;
+  will-change: filter, opacity;
+}
+
+.lyric-line.is-passed-2 {
+  filter: blur(calc(3.5 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1)));
+  opacity: 0.28;
+}
+
+.lyric-line.is-future-2 {
+  filter: blur(calc(3 * var(--u) * var(--lyric-blur, 1) * var(--blur-power, 1)));
+  opacity: 0.34;
+}
+
+.lyric-line.is-paint-culled {
+  contain: layout style paint;
+  visibility: hidden;
+  filter: none;
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.lyric-line.is-leaving-edge {
+  animation: lyric-edge-leave 560ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform, opacity;
+}
+
+@keyframes lyric-edge-leave {
+  0% {
+    opacity: 0.24;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  55% {
+    opacity: 0.13;
+    transform: translate3d(0, calc(-9 * var(--u)), 0) scale(0.992);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, calc(-18 * var(--u)), 0) scale(0.985);
+  }
+}
+
+.lyric-line.passed {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+/* Word-by-word karaoke highlighting inside the active line.
+   Every word uses the SAME gradient mechanism — the visual state (upcoming /
+   singing / passed) is driven by the shared native --word-progress animation,
+   with a frame-loop fallback for older webviews. */
+.lyric-line.is-active .lyric-word {
+  display: inline;
+  color: transparent;
+  /* Sung portion uses the configured --lyric-color; the unsung tail is the
+     same colour at 55% so a custom colour applies to the whole karaoke wipe,
+     not just the brief plain-text frame when the line ends. */
+  background-image: linear-gradient(
+    to right,
+    var(--lyric-color, #ffffff) 0%,
+    var(--lyric-color, #ffffff) calc(var(--word-progress, 0) * 100%),
+    color-mix(in srgb, var(--lyric-color, #ffffff) 55%, transparent) calc(var(--word-progress, 0) * 100%),
+    color-mix(in srgb, var(--lyric-color, #ffffff) 55%, transparent) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.lyrics-placeholder {
+  width: min(720 * var(--u), 100%);
+  margin: 0 auto;
+}
+
+.lyrics-placeholder-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(18 * var(--u));
+  min-height: calc(220 * var(--u));
+  padding: calc(36 * var(--u)) calc(34 * var(--u));
+}
+
+.lyrics-placeholder-orb {
+  position: relative;
+  width: calc(78 * var(--u));
+  height: calc(78 * var(--u));
+}
+
+.lyrics-placeholder-ring,
+.lyrics-placeholder-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.lyrics-placeholder-ring {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transform: scale(1.06);
+}
+
+.lyrics-placeholder-core {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.lyrics-placeholder-icon {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+}
+
+.lyrics-placeholder-dots {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+}
+
+.lyrics-placeholder-dot {
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.34);
+  animation: placeholder-dot-bounce 1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lyrics-placeholder.is-loading .lyrics-placeholder-ring {
+  animation: placeholder-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lyrics-placeholder-dot:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.lyrics-placeholder-dot:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+.lyrics-placeholder.is-error .lyrics-placeholder-core {
+  color: rgba(255, 184, 178, 0.94);
+  background: radial-gradient(circle at 30% 20%, rgba(255, 69, 58, 0.28), rgba(255, 69, 58, 0.08));
+}
+
+.lyrics-placeholder.is-error .lyrics-placeholder-label {
+  color: rgba(255, 200, 196, 0.94);
+}
+
+.lyrics-placeholder.is-empty .lyrics-placeholder-core {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lyrics-placeholder.is-idle .lyrics-placeholder-core {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.lyrics-placeholder-label {
+  margin: calc(14 * var(--u)) 0 0;
+  font-size: calc(13 * var(--u));
+  color: rgba(255, 255, 255, 0.7);
+  text-align: center;
+  max-width: 24ch;
+}
+
+.lyrics-placeholder-retry {
+  margin-top: calc(12 * var(--u));
+  padding: calc(6 * var(--u)) calc(14 * var(--u));
+  border: 1px solid var(--main-control-border);
+  border-radius: 999px;
+  background: var(--main-control-bg);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: calc(12 * var(--u));
+  font-weight: 500;
+  cursor: default;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.lyrics-placeholder-retry:hover {
+  background: var(--main-control-bg-hover);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.lyrics-placeholder-retry:active {
+  transform: translateY(1px);
+}
+
+.lyrics-placeholder-retry:focus-visible {
+  outline: calc(2 * var(--u)) solid var(--main-focus-ring);
+  outline-offset: calc(3 * var(--u));
+}
+
+.lyrics-placeholder-retry.is-secondary {
+  border-color: transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lyrics-placeholder-retry.is-secondary:hover {
+  border-color: transparent;
+  background: var(--main-control-bg);
+  color: #fff;
+}
+
+.lyrics-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8 * var(--u));
+  justify-content: center;
+}
+
+.lyrics-placeholder-note {
+  margin: calc(6 * var(--u)) 0 0;
+  max-width: 34ch;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: calc(12 * var(--u));
+  text-align: center;
+}
+
+@keyframes placeholder-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0) scale(0.9);
+  }
+
+  40% {
+    opacity: 1;
+    transform: translateY(calc(-5 * var(--u))) scale(1);
+  }
+}
+
+@keyframes placeholder-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1.02);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+}

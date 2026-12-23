@@ -1,4 +1,4 @@
-import { TransportGlyph } from '@/components/transport-glyph';
+import { TransportGlyph } from '@/surfaces/transport-glyph';
 import type { ShortcutFeedback, ShortcutHudState } from '../hooks/use-shortcut-hud';
 
 const LABELS: Record<ShortcutFeedback, string> = {

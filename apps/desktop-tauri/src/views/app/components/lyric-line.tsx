@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type RefObject } from 'react';
+import { renderLyricContent, splitLyricText } from '@/surfaces/lyric-words';
 import type { LyricWord } from '@/types/tauri-contracts';
 import type { ScreenEdgeMotion } from '../types';
 
@@ -17,25 +18,6 @@ type LyricLineProps = Readonly<{
   lyricsRef: RefObject<(HTMLButtonElement | null)[]>;
   wordRefs: RefObject<(HTMLSpanElement | null)[]>;
 }>;
-
-function splitLyricText(text: string) {
-  const tokens: string[] = [];
-  let token = '';
-
-  for (const char of text) {
-    token += char;
-    if (/\s/.test(char)) {
-      tokens.push(token);
-      token = '';
-    }
-  }
-
-  if (token) {
-    tokens.push(token);
-  }
-
-  return tokens;
-}
 
 const ARM_START_DELAY_MS = 120;
 const ARM_COMPLETE_DELAY_MS = 600;
@@ -142,26 +124,7 @@ export const LyricLine = memo(function LyricLine({
 
   const defaultText = text || (isLastEmpty ? '' : '♪');
   const timedWords = words && words.length > 0 ? words : null;
-  const lineWords = timedWords ?? splitLyricText(defaultText).map((token) => ({
-    start_ms: 0,
-    end_ms: 0,
-    text: token,
-  }));
-  const lineContent = (
-    lineWords.map((w, wi) => (
-      <span
-        key={`word-${wi}-${w.text}`}
-        ref={timedWords
-          ? (el) => {
-              if (wordRefs.current) {
-                wordRefs.current[wi] = el;
-              }
-            }
-          : undefined}
-        className="lyric-word upcoming"
-      >{w.text}</span>
-    ))
-  );
+  const lineContent = renderLyricContent(timedWords ?? splitLyricText(defaultText), timedWords ? wordRefs : null, '');
 
   return (
     <button

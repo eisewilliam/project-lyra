@@ -11,13 +11,13 @@ import {
   getActiveContentKey,
   getCurrentLineFallback,
   getNextLineText,
-  renderLyricContent,
 } from '@/utils/lyric-renderer';
+import { renderLyricContent } from '@/surfaces/lyric-words';
 import { KaraokePlaceholder } from './components/placeholder';
 import { usePageVisible } from '@/utils/use-page-visible';
 import { useSurfaceAutoHide } from '@/hooks/use-surface-auto-hide';
 import { useWordColouring } from '@/hooks/use-word-colouring';
-import { useLineHandoff, type LineHandoffSelectors } from '@/hooks/use-line-handoff';
+import { KARAOKE_LINES, useLineHandoff } from '@/surfaces/use-line-handoff';
 import { makeWindowReady } from '@/utils/playback-sync';
 import { useKaraokePlayback } from './hooks/use-playback';
 import { useKaraokeLayout } from './hooks/use-layout';
@@ -35,10 +35,6 @@ function withShade(text: string, words: ReactNode): ReactNode {
   );
 }
 
-const HANDOFF_SELECTORS: LineHandoffSelectors = {
-  current: ':scope > .karaoke-current-stage > .karaoke-current',
-  next: ':scope > .karaoke-next:not(.lyric-handoff-ghost)',
-};
 
 function renderKaraokeContent({
   karaokeState,
@@ -210,7 +206,7 @@ export default function Karaoke() {
   const currentLineFallback = getCurrentLineFallback(activeLine, nextLine);
   const handoff = useLineHandoff({
     stackRef: rootRef,
-    selectors: HANDOFF_SELECTORS,
+    selectors: KARAOKE_LINES,
     key: activeContentKey,
     text: vocalCue ? '' : currentLineFallback,
     next: vocalCue ? vocalCue.next_line : getNextLineText(nextLine),

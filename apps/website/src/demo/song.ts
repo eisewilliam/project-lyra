@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
+import { greensleevesTune, type Tune } from './tune.ts';
 
 // Public-domain songs used as demos. Timings mimic a synced LRC file: each
-// line starts at `time`, and words are spread across most of the line.
+// line starts at `time`, and words are spread across most of the line. A song
+// with a `tune` takes its timings from the notes each word is sung on.
 // Only use lyrics whose copyright has expired (traditional, or published
 // long enough ago); never add lyrics from copyrighted recordings or arrangements.
 // Each song has its own artwork palette: the surfaces take their colour
@@ -37,12 +39,14 @@ export interface Song {
   palette: Palette;
   duration: number;
   lines: SongLine[];
+  tune?: Tune;
 }
 
 interface SongSource extends Pick<Song, 'id' | 'title' | 'art' | 'palette'> {
   credit: string;
-  step: number;
   lines: string[];
+  step?: number;
+  tune?: Tune;
 }
 
 function timeWords(text: string, start: number, end: number): TimedWord[] {
@@ -59,10 +63,30 @@ function timeWords(text: string, start: number, end: number): TimedWord[] {
   });
 }
 
-function song({ id, title, credit, art, palette, step, lines }: SongSource): Song {
-  const duration = lines.length * step;
+// Each word starts on its first note and lasts until its notes end.
+function tunedLines(texts: string[], tune: Tune): SongLine[] {
+  let note = 0;
+  const lines = texts.map((text, index) => {
+    const counts = tune.words[index] ?? [];
+    const words = text.split(' ');
+    if (counts.length !== words.length) throw new Error(`“${text}” has ${words.length} words but ${counts.length} note counts`);
+    const timed = words.map((word, wordIndex) => {
+      const notes = tune.melody.slice(note, note + counts[wordIndex]!);
+      note += counts[wordIndex]!;
+      const first = notes[0]!;
+      const last = notes[notes.length - 1]!;
+      return { text: word, start: first.start, duration: last.start + last.duration - first.start };
+    });
+    return { time: timed[0]!.start, end: 0, text, words: timed };
+  });
+  return lines.map((line, index) => ({ ...line, end: lines[index + 1]?.time ?? tune.duration }));
+}
+
+function song({ id, title, credit, art, palette, step = 4, lines, tune }: SongSource): Song {
+  if (tune) return { id, title, art, palette, tune, duration: tune.duration, artist: credit, lines: tunedLines(lines, tune) };
   return {
-    id, title, art, palette, duration,
+    id, title, art, palette,
+    duration: lines.length * step,
     artist: credit,
     lines: lines.map((text, index) => {
       const time = index * step;
@@ -71,7 +95,7 @@ function song({ id, title, credit, art, palette, step, lines }: SongSource): Son
   };
 }
 
-export const songs: readonly Song[] = [
+const songs: readonly Song[] = [
   song({
     id: 'shenandoah', title: 'Shenandoah', credit: 'Traditional', art: 'sun', step: 3.8,
     palette: { deep: '#1f0d05', a: '#f2a33a', b: '#c8441f', c: '#ffd9a1' },
@@ -87,7 +111,7 @@ export const songs: readonly Song[] = [
     ],
   }),
   song({
-    id: 'greensleeves', title: 'Greensleeves', credit: 'Traditional, 16th century', art: 'bloom', step: 3.6,
+    id: 'greensleeves', title: 'Greensleeves', credit: 'Traditional, 16th century', art: 'bloom', tune: greensleevesTune,
     palette: { deep: '#170926', a: '#e0479e', b: '#7140e6', c: '#ffc2e4' },
     lines: [
       'Alas, my love, you do me wrong',

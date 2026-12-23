@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { releaseAnimation } from '@/utils/release-animation';
+import { releaseAnimation } from './release-animation';
 
 /**
  * How one lyric line hands over to the next:
@@ -20,6 +20,15 @@ import { releaseAnimation } from '@/utils/release-animation';
 export type LineHandoffKind = 'none' | 'enter' | 'conveyor' | 'fade';
 
 export type LineHandoffSelectors = { current: string; next: string };
+
+export const MARQUEE_LINES: LineHandoffSelectors = {
+  current: ':scope > .panel-lyric-active',
+  next: ':scope > .panel-lyric-next:not(.lyric-handoff-ghost)',
+};
+export const KARAOKE_LINES: LineHandoffSelectors = {
+  current: ':scope > .karaoke-current-stage > .karaoke-current',
+  next: ':scope > .karaoke-next:not(.lyric-handoff-ghost)',
+};
 
 type Lines = {
   key: string;

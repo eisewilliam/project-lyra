@@ -1,4 +1,5 @@
 import { useState, type RefObject } from 'react';
+import { WindowTrackInfo } from '@/surfaces/window';
 import type { LyricsOrigin, TrackRef } from '@/types/tauri-contracts';
 import type { MenuGroups } from '@/utils/native-menu';
 import { detectHostOs } from '@/utils/os';
@@ -115,26 +116,11 @@ export function TrackInfo({
   ];
 
   return (
-    <div className={`track-info ${hasTrack ? '' : 'is-placeholder'} ${snapshotReady ? '' : 'is-loading'}`}>
-      <div className="track-meta">
-        {hasTrack ? (
-          <div
-            key={trackUri}
-            className={animateMeta ? `track-meta-text is-entering is-${skipDirection > 0 ? 'next' : 'prev'}` : 'track-meta-text'}
-          >
-            <h2 className="track-title" title={track?.title}>{track?.title}</h2>
-            <p className="track-artist" title={track?.artist}>{track?.artist}</p>
-          </div>
-        ) : (
-          <div className="track-meta-skeleton" aria-hidden="true">
-            <span className="track-skeleton-line title" />
-            <span className="track-skeleton-line artist" />
-          </div>
-        )}
-      </div>
-      <div className="track-actions">
-        <TrackMenu buttonRef={trackActionsRef} groups={menu} disabled={!hasTrack || makerOpen} />
-      </div>
-    </div>
+    <WindowTrackInfo
+      track={hasTrack ? { key: trackUri, title: track?.title, artist: track?.artist } : null}
+      loading={!snapshotReady}
+      entering={animateMeta ? (skipDirection > 0 ? 'next' : 'prev') : null}
+      actions={<TrackMenu buttonRef={trackActionsRef} groups={menu} disabled={!hasTrack || makerOpen} />}
+    />
   );
 }

@@ -26,6 +26,40 @@ const fetchFile = (env, request, pathname) => {
   return env.ASSETS.fetch(new Request(url, request));
 };
 
+// GitHub's star count for the site's Star buttons. Edge-cached for an hour,
+// so visitors never call GitHub themselves and the API's rate limit holds.
+// An optional GITHUB_TOKEN secret raises that limit. Keep the repository in
+// step with siteConfig.repository.
+const starsPath = "/api/github-stars";
+const repositoryApi = "https://api.github.com/repos/eisewilliam/project-lyra";
+
+async function readStars(env) {
+  const headers = { accept: "application/vnd.github+json", "user-agent": "lyra-website" };
+  if (env.GITHUB_TOKEN) headers.authorization = `Bearer ${env.GITHUB_TOKEN}`;
+  try {
+    const response = await fetch(repositoryApi, { headers });
+    if (!response.ok) return undefined;
+    const { stargazers_count: stars } = await response.json();
+    return Number.isInteger(stars) ? stars : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function githubStars(request, env, ctx) {
+  const cache = globalThis.caches?.default;
+  const key = new Request(new URL(starsPath, request.url));
+  const cached = await cache?.match(key);
+  if (cached) return cached;
+  const stars = (await readStars(env)) ?? null;
+  // No count is still a 200, so browsers log no error, and it is kept for a
+  // few minutes so a GitHub that refuses isn't asked again on every visit.
+  const maxAge = stars === null ? 300 : 3600;
+  const response = Response.json({ stars }, { headers: { "cache-control": `public, max-age=${maxAge}` } });
+  if (cache) ctx?.waitUntil(cache.put(key, response.clone()));
+  return response;
+}
+
 const pageFile = (pathname) => (pathname === "/" ? "/index.html" : `${pathname}/index.html`);
 
 async function serve(request, env) {
@@ -48,8 +82,9 @@ async function serve(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
-    const response = await serve(request, env);
+  async fetch(request, env, ctx) {
+    const isStars = request.method === "GET" && new URL(request.url).pathname === starsPath;
+    const response = isStars ? await githubStars(request, env, ctx) : await serve(request, env);
     if (new URL(request.url).hostname === productionHost) return response;
     const headers = new Headers(response.headers);
     headers.set("x-robots-tag", "noindex");

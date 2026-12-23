@@ -1,4 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
+import { TrackActionsIcon } from '@/surfaces/window';
 import { showMenu, type MenuGroups } from '@/utils/native-menu';
 
 /** Space between the button and the menu, as under a toolbar pull-down. */
@@ -68,7 +69,7 @@ export function TrackMenu({
         }
       }}
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /><circle cx="5" cy="12" r="2" /></svg>
+      <TrackActionsIcon />
     </button>
   );
 }

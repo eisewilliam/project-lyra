@@ -1,0 +1,76 @@
+/* Tokens and marks every Lyra surface draws with. */
+@property --word-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  /* Durations */
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-enter: 460ms;
+  --duration-reel: 620ms;
+
+  /* Easing Curves */
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-control: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* Lyric depth blur = base radius × `--lyric-blur` (Settings → Appearance →
+     Lyric blur, set by applyAppearance) × `--blur-power`. */
+  --blur-power: 1;
+
+  /* One app point, and the text size the Font size setting scales. A page
+     that draws the surfaces at another scale sets both on the surface. */
+  --u: 1px;
+  --rem: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-enter: 0ms;
+    --duration-reel: 0ms;
+  }
+}
+
+/* TransportGlyph: two pause bars fold into a play triangle. Both shapes are
+   4-point polygons, so clip-path interpolates between them; the gap and the
+   triangle's optical offset ease alongside. */
+.transport-glyph {
+  --glyph-size: calc(24 * var(--u));
+  display: inline-flex;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--glyph-size);
+  height: var(--glyph-size);
+  padding: calc(var(--glyph-size) * 0.12) calc(var(--glyph-size) * 0.17);
+  gap: calc(var(--glyph-size) * 0.2);
+  color: inherit;
+  transition:
+    gap var(--duration-base) var(--ease-standard),
+    padding var(--duration-base) var(--ease-standard);
+}
+
+.transport-glyph-half {
+  flex: 1;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  transition: clip-path var(--duration-base) var(--ease-standard);
+}
+
+.transport-glyph[data-playing="false"] {
+  gap: 0px;
+  /* Nudge right so the triangle looks centred. */
+  padding: calc(var(--glyph-size) * 0.12) calc(var(--glyph-size) * 0.1)
+    calc(var(--glyph-size) * 0.12) calc(var(--glyph-size) * 0.22);
+}
+
+.transport-glyph[data-playing="false"] .transport-glyph-half.is-left {
+  clip-path: polygon(0 0, 100% 25%, 100% 75%, 0 100%);
+}
+
+.transport-glyph[data-playing="false"] .transport-glyph-half.is-right {
+  clip-path: polygon(0 25%, 100% 50%, 100% 50%, 0 75%);
+}

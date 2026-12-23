@@ -1,0 +1,51 @@
+/* Stacked layout: the player sits in a row above the lyrics. */
+.lyra-window {
+  flex-direction: column;
+}
+
+.player-sidebar {
+  width: 100%;
+  max-width: none;
+  min-width: unset;
+  flex-direction: row;
+  align-items: center;
+  padding: calc(48 * var(--u)) calc(32 * var(--u)) calc(24 * var(--u));
+  height: auto;
+  flex: 0 0 auto;
+  gap: calc(32 * var(--u));
+}
+
+.album-art-large {
+  flex: 0 0 calc(160 * var(--u));
+  max-height: calc(160 * var(--u));
+  margin: 0;
+}
+
+.album-cover {
+  border-radius: calc(8 * var(--u));
+  box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+
+.player-controls-bottom {
+  flex: 1;
+  padding-top: 0;
+}
+
+.lyrics-pane {
+  --lyrics-edge-fade: linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%);
+  padding: 0 calc(32 * var(--u)) calc(32 * var(--u));
+  mask-image: var(--lyrics-edge-fade);
+  -webkit-mask-image: var(--lyrics-edge-fade);
+}
+
+.lyrics-pane.is-placeholder {
+  padding-top: calc(24 * var(--u));
+}
+
+.lyric-line {
+  font-size: calc(2 * var(--rem) * var(--font-scale, 1));
+}
+
+.lyrics-placeholder-card {
+  padding: calc(28 * var(--u));
+}

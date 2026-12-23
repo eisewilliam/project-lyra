@@ -47,6 +47,13 @@ cd apps/desktop-tauri && pnpm lint
   Releases move those entries under the new version; see `docs/RELEASING.md`.
 - The top-of-screen lyric panel is the **Marquee** (`marquee` in code); in
   copy it is described as a "dynamic panel".
+- The look of the main window, Marquee and karaoke overlay lives in
+  `apps/desktop-tauri/src/surfaces`, which `apps/website` also imports for its
+  demo. Keep that folder free of `@tauri-apps/api`, the `@/` alias, host-bound
+  hooks and viewport units (size from `--u`, `--rem` and `--px`; `100vw` and
+  `100vh` appear only as fallbacks for `--window-w` and `--window-h`). The main
+  window's wide, stacked and column layouts are separate sheets chosen by
+  `views/app/app.css`. After changing the folder, run the website checks too.
 
 ## Read relevant reference sections before changing behavior
 

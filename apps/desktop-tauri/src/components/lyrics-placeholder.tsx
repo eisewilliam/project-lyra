@@ -6,6 +6,7 @@ import {
 } from '@/utils/lyrics-state';
 import { LyricsPlaceholderIcon } from '@/utils/lyrics-placeholder-icon';
 import { BRAND_ICONS } from '@/utils/brand-icons';
+import { WindowPlaceholder } from '@/surfaces/window';
 import { SourceIcon } from './source-icon';
 
 /** Players shown in the empty state; most others work through media controls. */
@@ -67,25 +68,12 @@ export function LyricsPlaceholder({
   const canTimeLyrics = state === 'empty' || state === 'error' ? onTimeLyrics : undefined;
 
   return (
-    <div className={`lyrics-placeholder is-${state} ${loading ? 'is-loading' : ''}`}>
-      <output className="lyrics-placeholder-card" aria-label={label}>
-        <div className="lyrics-placeholder-orb" aria-hidden="true">
-          <span className="lyrics-placeholder-ring" />
-          <span className="lyrics-placeholder-core">
-            <LyricsPlaceholderIcon state={state} className="lyrics-placeholder-icon" />
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="lyrics-placeholder-dots" aria-hidden="true">
-            <span className="lyrics-placeholder-dot" />
-            <span className="lyrics-placeholder-dot" />
-            <span className="lyrics-placeholder-dot" />
-          </div>
-        ) : (
-          <p className="lyrics-placeholder-label">{label}</p>
-        )}
-
+    <WindowPlaceholder
+      state={state}
+      loading={loading}
+      label={label}
+      icon={<LyricsPlaceholderIcon state={state} className="lyrics-placeholder-icon" />}
+    >
         {deniedNow ? (
           <>
             <p className="lyrics-placeholder-note">
@@ -187,8 +175,7 @@ export function LyricsPlaceholder({
             {state === 'empty' ? 'Search again' : 'Retry'}
           </button>
         ) : null}
-      </output>
-    </div>
+    </WindowPlaceholder>
   );
 }
 

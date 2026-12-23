@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useCrossfadeSrc } from '@/hooks/use-crossfade-src';
+import { WindowAmbient } from '@/surfaces/window';
 
 export const AmbientBackground = memo(function AmbientBackground({
   artworkSrc,
@@ -10,7 +11,7 @@ export const AmbientBackground = memo(function AmbientBackground({
 }>) {
   const art = useCrossfadeSrc(artworkSrc);
   return (
-    <div className="ambient-bg" aria-hidden="true">
+    <WindowAmbient>
       {art.previous && <img className="ambient-previous" src={art.previous} alt="" decoding="async" />}
       <img
         key={art.id}
@@ -21,7 +22,6 @@ export const AmbientBackground = memo(function AmbientBackground({
         onError={onArtworkError}
         onAnimationEnd={art.onEntered}
       />
-      <div className="ambient-dimmer"></div>
-    </div>
+    </WindowAmbient>
   );
 });
