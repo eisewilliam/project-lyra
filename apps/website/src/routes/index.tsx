@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { LandingPage } from '../landing/LandingPage.tsx';
-import { pageHead, pages, structuredData } from '../pages.ts';
+import { jsonLd, pageHead, pages, structuredData } from '../pages.ts';
 
 // QA hooks: `?frame=<phrase>:<seconds>` renders one still frame of the hero
 // light; `?motion=off` starts with the hero paused.
@@ -20,7 +20,7 @@ export const Route = createFileRoute('/')({
   }),
   head: () => ({
     ...pageHead(pages.home),
-    scripts: [{ type: 'application/ld+json', children: JSON.stringify(structuredData()).replaceAll('<', '\\u003c') }],
+    scripts: [jsonLd(structuredData())],
   }),
   component: LandingPage,
 });

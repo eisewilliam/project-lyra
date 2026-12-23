@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { GithubLogo } from '@phosphor-icons/react';
 import { siteConfig } from '../site-config.ts';
 import { ExternalLink } from './ExternalLink.tsx';
+import { StarIcon } from './GitHubStars.tsx';
 
 // Section links count as the current page only when their own section was
 // the target, not merely because the landing page is open.
@@ -27,7 +27,7 @@ export function SiteHeader() {
         <Link className="nav-link" to="/" hash="faq" activeOptions={sectionActive}>FAQ</Link>
         <Link className="nav-link" to="/download">Download</Link>
         <ExternalLink className="button button-quiet button-small" href={siteConfig.repository}>
-          <GithubLogo className="button-icon" aria-hidden="true" /><span>Star on GitHub</span>
+          <StarIcon /><span>Star on GitHub</span>
         </ExternalLink>
       </nav>
     </div>

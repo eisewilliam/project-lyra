@@ -59,6 +59,7 @@ jobs:
                           - '.github/workflows/ci.yml'
                       website:
                           - 'apps/website/**'
+                          - 'apps/desktop-tauri/src/surfaces/**'
                           - '.github/workflows/ci.yml'
 
             # Draft pull requests check Rust on Linux only. macOS and Windows

@@ -10,6 +10,14 @@ offered it as an update.
 
 ## [Unreleased]
 
+### Changed
+
+- The website shows Lyra on a desktop you can play with: click a lyric line to
+  jump to it, drag the Marquee, turn each surface on or off, and play the song
+  with sound. The surfaces are drawn by the app's own code, so they look and
+  move as they do in Lyra.
+- The website shows how many stars Lyra has on GitHub.
+
 ### Fixed
 
 - Updates no longer fail with "Couldn't check for updates" when GitHub limits

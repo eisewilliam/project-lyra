@@ -58,7 +58,12 @@ export default defineConfig({
       },
     },
   },
+  // The demo draws the desktop app's own surfaces
+  // (apps/desktop-tauri/src/surfaces). Those files sit outside this package,
+  // so React must resolve from here for them, and the dev server may read them.
+  resolve: { dedupe: ['react', 'react-dom'] },
   server: {
+    fs: { allow: ['.', '../desktop-tauri/src/surfaces'] },
     host: '0.0.0.0',
     // Cloudflare quick tunnels get a random subdomain each run; the leading
     // dot allows any of them.

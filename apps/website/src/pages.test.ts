@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { faqs } from './landing/faqs.ts';
 import { pages, structuredData } from './pages.ts';
 
 describe('pages', () => {
@@ -10,14 +11,23 @@ describe('pages', () => {
     }
   });
 
-  it('keeps descriptions short enough for search results', () => {
-    for (const { path, description } of all) expect(description.length, path).toBeLessThanOrEqual(160);
+  it('keeps titles and descriptions short enough for search results', () => {
+    for (const { path, title, description } of all) {
+      expect(title.length, path).toBeLessThanOrEqual(60);
+      expect(description.length, path).toBeLessThanOrEqual(160);
+    }
   });
 });
 
 describe('structuredData', () => {
+  const node = (version: string, type: string) => structuredData(version)['@graph'].find(entry => entry['@type'] === type);
+
   it('names the version when there is a stable one', () => {
-    expect(structuredData('1.2.3')).toMatchObject({ '@type': 'SoftwareApplication', softwareVersion: '1.2.3', offers: { price: '0' } });
-    expect(structuredData('')).not.toHaveProperty('softwareVersion');
+    expect(node('1.2.3', 'SoftwareApplication')).toMatchObject({ softwareVersion: '1.2.3', offers: { price: '0' } });
+    expect(node('', 'SoftwareApplication')).not.toHaveProperty('softwareVersion');
+  });
+
+  it('answers the same questions the page shows', () => {
+    expect(node('', 'FAQPage')?.mainEntity).toHaveLength(faqs.length);
   });
 });

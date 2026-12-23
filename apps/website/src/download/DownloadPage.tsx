@@ -11,7 +11,7 @@ const route = getRouteApi('/download');
 const ease = [0.2, 0.8, 0.2, 1] as const;
 const rowIn: Variants = { hidden: { opacity: 0, y: 18 }, shown: { opacity: 1, y: 0, transition: { duration: 0.55, ease } } };
 
-function PlatformRow({ id, detected, featured }: { id: Platform; detected: boolean; featured: boolean }) {
+function PlatformRow({ id, detected, featured, primary }: { id: Platform; detected: boolean; featured: boolean; primary: boolean }) {
   const url = siteConfig.downloads[id];
   const details = platformDetails[id];
   return <motion.article className={'platform-row' + (featured ? ' is-featured' : '')} aria-labelledby={id + '-name'} variants={rowIn}>
@@ -29,7 +29,7 @@ function PlatformRow({ id, detected, featured }: { id: Platform; detected: boole
     </dl>
     <div className="platform-action">
       {url
-        ? <a className="button button-primary button-medium" href={url}>Download for {platformNames[id]}</a>
+        ? <a className={'button button-medium ' + (primary ? 'button-primary' : 'button-secondary')} href={url}>Download for {platformNames[id]}</a>
         : <p className="pending-release">Coming soon</p>}
     </div>
   </motion.article>;
@@ -61,7 +61,7 @@ export function DownloadPage() {
 
     <motion.section className="platform-list" aria-label="Downloads by platform" initial="hidden" animate="shown"
       variants={{ shown: { transition: { staggerChildren: 0.08, delayChildren: 0.15 } } }}>
-      {order.map(id => <PlatformRow key={id} id={id} detected={id === detected} featured={id === highlight} />)}
+      {order.map(id => <PlatformRow key={id} id={id} detected={id === detected} featured={id === highlight} primary={!highlight || id === highlight} />)}
     </motion.section>
 
     <section className="build-source" id="build-from-source" aria-labelledby="build-title">

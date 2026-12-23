@@ -1,6 +1,7 @@
 import { createRootRoute } from '@tanstack/react-router';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist/wght-italic.css';
+import textFont from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import '../styles.css';
 import { RootDocument } from '../components/RootDocument.tsx';
 import { SiteLayout } from '../components/SiteLayout.tsx';
@@ -35,6 +36,8 @@ export const Route = createRootRoute({
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
       { rel: 'icon', href: '/favicon-32.png', type: 'image/png', sizes: '32x32' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      // Fetched with the HTML, so the hero is first painted in Geist.
+      { rel: 'preload', href: textFont, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
     ],
   }),
   component: () => <RootDocument><SiteLayout /></RootDocument>,
