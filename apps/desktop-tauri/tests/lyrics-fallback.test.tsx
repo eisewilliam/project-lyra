@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { LyricsPlaceholder } from '../src/components/lyrics-placeholder';
 import { MainLyricsPane } from '../src/views/app/components/main-lyrics-pane';
 import { PanelPlaceholder } from '../src/views/marquee/components/placeholder';
 import { KaraokePlaceholder } from '../src/views/karaoke/components/placeholder';
@@ -62,6 +63,21 @@ describe('unsynchronized lyrics', () => {
 
     expect(shouldShowTrackIntro({ snapshotReady: true, hasTrack: true, hasActiveLyric: false,
       trackTitle: 'Song', lyricsStatus: 'Unsynced' })).toBe(false);
+  });
+  test('ignored browser media asks for consent once, then explains itself', () => {
+    const ignored = (reason: 'ConsentRequired' | 'Unconfirmed') => renderToStaticMarkup(
+      <LyricsPlaceholder state="idle" onBrowserLyrics={() => undefined} onFollowIgnored={() => undefined}
+        ignored={{ track_key: 'k', title: 'Divinize', artist: 'Artist', platform: null, reason,
+          player: { id: 'com.google.Chrome', name: 'Google Chrome' } }} />);
+    const asking = ignored('ConsentRequired');
+    expect(asking).toContain('Look up lyrics for media playing in your browser?');
+    expect(asking).toContain('Look up lyrics</button>');
+    expect(asking).not.toContain('Show lyrics anyway');
+
+    const refused = ignored('Unconfirmed');
+    expect(refused).toContain('Not following');
+    expect(refused).toContain('Show lyrics anyway');
+    expect(refused).not.toContain('Look up lyrics</button>');
   });
   test('plain, miss and retryable provider failures stay distinct', () => {
     const state = (lyricsStatus: Parameters<typeof resolveLyricsSurfaceState>[0]['lyricsStatus']) =>

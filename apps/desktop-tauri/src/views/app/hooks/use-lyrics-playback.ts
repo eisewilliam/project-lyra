@@ -67,6 +67,7 @@ export function useLyricsPlayback({
   const {
     progressTrackRef,
     progressFillRef,
+    progressThumbRef,
     positionLabelRef,
     handleMouseDown,
     isDragging,
@@ -243,6 +244,7 @@ export function useLyricsPlayback({
     wordRefs,
     progressTrackRef,
     progressFillRef,
+    progressThumbRef,
     positionLabelRef,
     handleMouseDown,
     seekToLine,

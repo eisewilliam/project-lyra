@@ -9,7 +9,6 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use super::artwork::{ArtworkBlob, ArtworkStore};
@@ -20,8 +19,8 @@ use super::policy::{decide, LyricVerdict, MediaPolicy, MediaPolicyStore, Subject
 use super::registry::{Candidate, SessionRegistry};
 use super::{now_ms, ControlError, PlayerAdapter, PlayerCommand, SessionObservation};
 use crate::domain::{
-    FollowRule, KnownPlayerInfo, MediaKind, MediaPolicyView, PlaybackCaps, PlaybackSnapshot,
-    PlayerApp, PlayerSessionInfo, TrackRef, Transport,
+    BrowserLyrics, FollowRule, KnownPlayerInfo, MediaKind, MediaPolicyView, PlaybackCaps,
+    PlaybackSnapshot, PlayerApp, PlayerSessionInfo, TrackRef, Transport,
 };
 use crate::lyrics::cache::LyricCache;
 
@@ -43,8 +42,8 @@ pub struct PlayerHub {
     policy_store: Option<MediaPolicyStore>,
     /// Cached lookup results settle whether unsure media is music.
     lyrics: Option<LyricCache>,
-    /// Browser media may be looked up (the user's lyric-lookup consent).
-    lookups_allowed: AtomicBool,
+    /// Whether browser media may be looked up; mirrors the user's consent.
+    browser_lyrics: Mutex<BrowserLyrics>,
     probes: Mutex<Probes>,
     known: Mutex<KnownPlayers>,
 }
@@ -59,7 +58,7 @@ impl PlayerHub {
             policy: Mutex::new(MediaPolicy::default()),
             policy_store: None,
             lyrics: None,
-            lookups_allowed: AtomicBool::new(false),
+            browser_lyrics: Mutex::new(BrowserLyrics::default()),
             probes: Mutex::new(Probes::default()),
             known: Mutex::new(KnownPlayers::default()),
         }
@@ -86,9 +85,9 @@ impl PlayerHub {
         self
     }
 
-    /// Whether browser media may be looked up; mirrors the user's consent.
-    pub fn set_lookups_allowed(&self, allowed: bool) {
-        self.lookups_allowed.store(allowed, Ordering::Relaxed);
+    /// Mirror the user's answer on looking up browser media.
+    pub fn set_browser_lyrics(&self, choice: BrowserLyrics) {
+        *self.lock_browser_lyrics() = choice;
     }
 
     /// Observe every adapter and return the snapshot Lyra should display.
@@ -107,7 +106,7 @@ impl PlayerHub {
             .collect();
         share_artwork_across_transports(&mut observed);
 
-        let lookups_allowed = self.lookups_allowed.load(Ordering::Relaxed);
+        let browser_lyrics = *self.lock_browser_lyrics();
         let mut probes = Vec::new();
         let mut round = Vec::with_capacity(observed.len());
         {
@@ -153,7 +152,7 @@ impl PlayerHub {
                         },
                         class,
                         verdict,
-                        lookups_allowed,
+                        browser_lyrics,
                     );
                     track.kind = decision.kind;
                     track.platform = class.platform.map(|p| p.name().to_string());
@@ -366,6 +365,12 @@ impl PlayerHub {
 
     fn lock_known(&self) -> std::sync::MutexGuard<'_, KnownPlayers> {
         self.known.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn lock_browser_lyrics(&self) -> std::sync::MutexGuard<'_, BrowserLyrics> {
+        self.browser_lyrics
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     fn lock_probes(&self) -> std::sync::MutexGuard<'_, Probes> {
@@ -743,17 +748,22 @@ mod tests {
         )
         .with_lyric_cache(cache.clone());
 
-        // Lookups not allowed: ignored, nothing queued.
+        // Not asked yet, or refused: ignored, nothing queued.
         let snap = hub.poll();
         assert!(snap.track.is_none());
         assert_eq!(
             snap.ignored.map(|i| i.reason),
+            Some(IgnoreReason::ConsentRequired)
+        );
+        hub.set_browser_lyrics(BrowserLyrics::Deny);
+        assert_eq!(
+            hub.poll().ignored.map(|i| i.reason),
             Some(IgnoreReason::Unconfirmed)
         );
         assert!(hub.take_probes().is_empty());
 
         // Allowed: checked in the background, once.
-        hub.set_lookups_allowed(true);
+        hub.set_browser_lyrics(BrowserLyrics::Allow);
         assert_eq!(
             hub.poll().ignored.map(|i| i.reason),
             Some(IgnoreReason::Checking)
@@ -785,7 +795,7 @@ mod tests {
             .unwrap();
         let hub = PlayerHub::new(vec![fake_on(Transport::MediaRemote, song)], "x/")
             .with_lyric_cache(cache);
-        hub.set_lookups_allowed(true);
+        hub.set_browser_lyrics(BrowserLyrics::Allow);
         let snap = hub.poll();
         assert_eq!(
             snap.ignored.map(|i| i.reason),

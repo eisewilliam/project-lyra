@@ -2,6 +2,7 @@
 // marquee, karaoke). These were previously copy-pasted into each view; keeping
 // one definition means a sync/interpolation fix lands everywhere at once.
 import type { LyricWord, PlaybackCaps } from '@/types/tauri-contracts';
+import { releaseAnimation } from '@/utils/release-animation';
 import { setSurfaceOccluded, windowReady, type SurfaceLabel } from '@/utils/tauri-commands';
 
 export const BLEND_MS = 500;
@@ -91,8 +92,10 @@ function setSurfaceAutoHidden(hidden: boolean) {
 
 // Report page visibility (minimized, fully covered, other Space, locked
 // screen) so the host stops ticking a surface nobody can see — and stops
-// polling the player when every surface is hidden. Installed once per window.
+// polling the player when every surface is hidden. Installed once per window,
+// even when a hot reload rebuilds the view and its `makeWindowReady`.
 function reportSurfaceOcclusion(label: SurfaceLabel) {
+  if (reportOcclusion) return;
   let last: boolean | null = null;
   const report = () => {
     const occluded = document.hidden && !surfaceAutoHidden;
@@ -131,15 +134,9 @@ async function windowReadyWithRetry(label: SurfaceLabel): Promise<void> {
 // before any other invoke()/listen() call. Resets on failure so a retry works.
 export function makeWindowReady(label: SurfaceLabel): () => Promise<void> {
   let promise: Promise<void> | null = null;
-  let occlusionInstalled = false;
   return () => {
     promise ??= windowReadyWithRetry(label)
-      .then(() => {
-        if (!occlusionInstalled) {
-          occlusionInstalled = true;
-          reportSurfaceOcclusion(label);
-        }
-      })
+      .then(() => reportSurfaceOcclusion(label))
       .catch((err) => {
         promise = null;
         throw err;
@@ -203,7 +200,7 @@ export type WordAnimations = {
 
 /** A running word wipe is re-seeked only when it is off by more than this.
  * Seeking every word on every snapshot made lit words shimmer. */
-const WORD_SEEK_TOLERANCE_MS = 30;
+export const WORD_SEEK_TOLERANCE_MS = 30;
 
 /** Where playback is now with any snapshot correction applied in full. The
  * frame loops blend into corrections; native wipes take them in one step,
@@ -278,7 +275,7 @@ export function createWordAnimations(
     sync,
     stop: () => {
       syncs++;
-      for (const animation of animations) animation.cancel();
+      animations.forEach(releaseAnimation);
     },
   };
 }

@@ -14,17 +14,19 @@
   background: rgba(10, 10, 12, var(--karaoke-bg, 0));
   font-family: var(--app-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
   text-align: var(--karaoke-align, center);
+  /* Room around a lyric line for its shade, inside the line's clip. */
+  --shade-room-x: 24px;
+  --shade-room-y: 28px;
 }
 
 .karaoke-current-stage {
   position: relative;
   width: 100%;
-  /* Applied on the stage rather than .karaoke-current so overflow:hidden and
-     --glide-mask on GlidingLine never clip the drop-shadow into a rectangle. */
-  filter:
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.72))
-    drop-shadow(0 2px 10px rgba(0, 0, 0, 0.52))
-    drop-shadow(0 4px 22px rgba(0, 0, 0, 0.38));
+}
+
+.karaoke-current-stage .karaoke-current {
+  padding: var(--shade-room-y) var(--shade-room-x);
+  margin: calc(-1 * var(--shade-room-y)) calc(-1 * var(--shade-room-x));
 }
 
 .karaoke-current {
@@ -38,20 +40,30 @@
   animation: karaoke-line-enter 220ms var(--ease-standard);
 }
 
-.karaoke-outgoing {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  text-overflow: ellipsis;
-  animation: karaoke-line-exit 150ms var(--ease-standard) forwards;
-}
-
 .karaoke-lyric-content {
+  position: relative;
   display: inline-block;
   min-width: max-content;
   max-width: none;
   will-change: transform;
   transition: transform var(--duration-base) var(--ease-standard);
+}
+
+/* The line's shadow, cast by a clear copy of its text under the words. A
+   drop-shadow filter misses the line on macOS: WebKit paints a chain of them
+   in software, skipping the line's own layer, and composites a single one
+   from the box of each sung word, since the wipe is a text-clipped
+   background. */
+.karaoke-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: transparent;
+  pointer-events: none;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.72),
+    0 2px 10px rgba(0, 0, 0, 0.52),
+    0 4px 22px rgba(0, 0, 0, 0.38);
 }
 
 .karaoke-current.is-vocal-cue {
@@ -127,9 +139,36 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes karaoke-line-exit {
-  from { opacity: 0.75; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(-0.18em); }
+/* Live line changes run in use-line-handoff.ts instead, so the next line can
+   rise into the current slot. The old current line and the old next line
+   stay on screen as overlays while they hand over. */
+.karaoke-current.has-handoff,
+.karaoke-next.has-handoff {
+  animation: none;
+}
+
+/* Spanning the line's box from the first layout lets the redrawn line
+   measure its overflow before the hook places it. */
+.lyric-handoff-outgoing,
+.karaoke-next.lyric-handoff-ghost {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+.lyric-handoff-outgoing {
+  inset-inline: calc(-1 * var(--shade-room-x));
+}
+
+/* The old line is redrawn sung through and fully glided, as it ended. */
+.lyric-handoff-outgoing > .karaoke-current {
+  margin: 0;
+  animation: none;
+}
+.lyric-handoff-outgoing .karaoke-lyric-content {
+  transition: none;
 }
 
 .karaoke-next.is-track-intro {
@@ -281,12 +320,8 @@
   }
 }
 
-:root[data-low-power="true"] .karaoke-outgoing {
-  display: none;
-}
-
-:root[data-low-power="true"] .karaoke-current-stage {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.72));
+:root[data-low-power="true"] .karaoke-shade {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
 }
 
 :root[data-low-power="true"] .karaoke-placeholder-dot,
@@ -304,9 +339,6 @@
   .karaoke-lyric-content {
     animation: none !important;
     transition: none;
-  }
-  .karaoke-outgoing {
-    display: none;
   }
   .karaoke-current,
   .karaoke-next {

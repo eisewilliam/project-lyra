@@ -91,11 +91,9 @@ body[data-os="linux"] .win-control-btn.close:active {
 
 /* ── Low-Power Mode ───────────────────────────────────────────────────────
  *
- * Activated when EITHER:
- *   - The OS reports `prefers-reduced-motion: reduce` (System Settings →
- *     Accessibility → Display → Reduce motion), OR
- *   - Battery saver is on (Settings → General), which sets
- *     `<html data-low-power="true">` on every surface.
+ * Activated when Battery saver is on (Settings → General), which sets
+ * `<html data-low-power="true">` on every surface. Reduce Motion only stops
+ * movement; it keeps the blur and glass because blur is not motion.
  *
  * Disables the most GPU-expensive effects: full-window backdrop blur, active
  * compositing hints, and smooth-scroll animation. Battery saver also halves
@@ -470,7 +468,6 @@ button.source-badge:focus-visible {
 .sync-nudge-btn:focus-visible {
   outline: 2px solid var(--main-focus-ring);
   outline-offset: 4px;
-  border-radius: 8px;
 }
 
 .track-action-btn:disabled {
@@ -560,7 +557,7 @@ button.source-badge:focus-visible {
 
 .progress-thumb {
   position: absolute;
-  left: calc(var(--progress, 0) * 100%);
+  left: 0%;
   top: 50%;
   width: 11px;
   height: 11px;
@@ -616,7 +613,7 @@ button.source-badge:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 36px;
+  gap: 30px;
   margin-top: 8px;
 }
 
@@ -692,6 +689,9 @@ button.source-badge:focus-visible {
 }
 
 .btn-icon.skip {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   color: rgba(255, 255, 255, 0.65);
 }
 .btn-icon.skip:hover:not(:disabled) {
@@ -1354,12 +1354,13 @@ button.lyric-line:focus-visible {
   background: color-mix(in srgb, var(--lyric-color, #fff) 24%, transparent);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--lyric-color, #fff) 70%, transparent);
   pointer-events: none;
-  animation: sync-tap-flash 600ms var(--ease-standard) forwards;
+  opacity: 0;
+  animation: sync-tap-flash 600ms var(--ease-standard);
 }
 
 @keyframes sync-tap-flash {
-  to {
-    opacity: 0;
+  from {
+    opacity: 1;
   }
 }
 
@@ -2215,7 +2216,7 @@ button.lyrics-find-match:focus-visible {
 .scrub-preview {
   position: absolute;
   bottom: calc(100% + 10px);
-  left: clamp(70px, var(--preview-x, 0px), calc(100% - 70px));
+  left: 70px;
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -2437,21 +2438,6 @@ button.lyrics-find-match:focus-visible {
 
 /* Consolidated reduced-motion policy across the Main Window. */
 @media (prefers-reduced-motion: reduce) {
-  .lyra-window {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: rgba(18, 18, 22, 0.82);
-  }
-  :root .scrub-preview {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: rgba(20, 20, 24, 0.86);
-  }
-  .ambient-bg img {
-    filter: none;
-    transform: translate(-50%, -50%) scale(20);
-    opacity: 0.2;
-  }
   /* Keep only subtle colour/opacity transitions for the lyric reel. */
   .lyric-line {
     will-change: auto !important;
@@ -2492,7 +2478,6 @@ button.lyrics-find-match:focus-visible {
   .lyrics-find.is-closing,
   .lyrics-return,
   .shortcut-hud,
-  .sync-tap-flash,
   .lyric-line.is-armed .seek-play,
   .lyric-line.is-seeking,
   .first-run,

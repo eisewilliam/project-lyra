@@ -74,6 +74,9 @@ pub enum IgnoreReason {
     NoLyricsFound,
     /// Lyra is checking LRCLIB to decide whether it is music.
     Checking,
+    /// Nothing marks it as music, and the user has not said whether browser
+    /// media may be looked up to check.
+    ConsentRequired,
     /// Nothing marks it as music, and lookups for browser media are off.
     Unconfirmed,
     /// The user chose never to follow this app.

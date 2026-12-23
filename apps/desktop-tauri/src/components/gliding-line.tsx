@@ -48,6 +48,7 @@ export function GlidingLine({
   syncProgress,
   clock,
   freezeOverflow = false,
+  maxFadePx = GLIDE_FADE_PX,
   children,
 }: Readonly<{
   className: string;
@@ -56,6 +57,8 @@ export function GlidingLine({
   syncProgress: number;
   clock?: GlideClock;
   freezeOverflow?: boolean;
+  /** Widest edge fade, reached once that much text is hidden past the edge. */
+  maxFadePx?: number;
   children: ReactNode;
 }>) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -68,7 +71,10 @@ export function GlidingLine({
     if (freezeOverflow || !viewport || !content) return;
 
     const updateOverflow = () => {
-      const nextOverflow = Math.max(0, Math.ceil(content.scrollWidth - viewport.clientWidth));
+      // Text scrolls within the content box; padding only gives its shadow room.
+      const style = getComputedStyle(viewport);
+      const width = viewport.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const nextOverflow = Math.max(0, Math.ceil(content.scrollWidth - width));
       setOverflowPx((current) => (current === nextOverflow ? current : nextOverflow));
     };
 
@@ -114,15 +120,14 @@ export function GlidingLine({
         lastShift = shift;
         content.style.transform = `translateX(${-shift}px)`;
       }
-      const fadeStart = Math.round(Math.min(GLIDE_FADE_PX, shift) * 2) / 2;
-      const fadeEnd = Math.round(Math.min(GLIDE_FADE_PX, overflowPx - shift) * 2) / 2;
-      if (fadeStart !== lastFadeStart) {
+      const fadeStart = Math.round(Math.min(maxFadePx, shift) * 2) / 2;
+      const fadeEnd = Math.round(Math.min(maxFadePx, overflowPx - shift) * 2) / 2;
+      if (fadeStart !== lastFadeStart || fadeEnd !== lastFadeEnd) {
         lastFadeStart = fadeStart;
-        viewport.style.setProperty('--glide-live-start', `${fadeStart}px`);
-      }
-      if (fadeEnd !== lastFadeEnd) {
         lastFadeEnd = fadeEnd;
-        viewport.style.setProperty('--glide-live-end', `${fadeEnd}px`);
+        const mask = `linear-gradient(to right, transparent 0, #000 ${fadeStart}px, #000 calc(100% - ${fadeEnd}px), transparent 100%)`;
+        viewport.style.webkitMaskImage = mask;
+        viewport.style.maskImage = mask;
       }
       if (isPlaying && running && reveal < 1) raf = requestAnimationFrame(draw);
     };
@@ -130,15 +135,14 @@ export function GlidingLine({
     return () => {
       cancelAnimationFrame(raf);
       content.style.removeProperty('transform');
-      viewport.style.removeProperty('--glide-live-start');
-      viewport.style.removeProperty('--glide-live-end');
+      viewport.style.removeProperty('-webkit-mask-image');
+      viewport.style.removeProperty('mask-image');
     };
-  }, [contentKey, isLive, overflowPx, words, baselineRef, isPlaying, running, syncProgress]);
+  }, [contentKey, isLive, overflowPx, maxFadePx, words, baselineRef, isPlaying, running, syncProgress]);
 
   const shiftPx = overflowPx * glideReveal(syncProgress);
   const style = isGliding && !isLive
     ? {
-      '--glide-shift': `${overflowPx}px`,
       transform: `translateX(${-shiftPx}px)`,
     } as CSSProperties
     : undefined;
@@ -146,8 +150,8 @@ export function GlidingLine({
   // there, so a clipped word reads as scrolling rather than truncated.
   const viewportStyle = isGliding && !isLive
     ? {
-      '--glide-fade-start': `${Math.min(GLIDE_FADE_PX, shiftPx)}px`,
-      '--glide-fade-end': `${Math.min(GLIDE_FADE_PX, overflowPx - shiftPx)}px`,
+      '--glide-fade-start': `${Math.min(maxFadePx, shiftPx)}px`,
+      '--glide-fade-end': `${Math.min(maxFadePx, overflowPx - shiftPx)}px`,
     } as CSSProperties
     : undefined;
 

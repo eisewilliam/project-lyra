@@ -32,7 +32,7 @@ export function LyricsPlaceholder({
   state: LyricsPlaceholderState;
   notFoundReason?: NotFoundReason | null;
   onRetry?: () => void;
-  /** Answers the one-time browser-media lookup prompt (`consent` state). */
+  /** Answers the one-time browser-media lookup prompt. */
   onBrowserLyrics?: (choice: BrowserLyrics) => void;
   /** Media playing but not followed; shown in the `idle` state. */
   ignored?: IgnoredMedia | null;
@@ -52,12 +52,14 @@ export function LyricsPlaceholder({
 }>) {
   const loading = state === 'booting' || state === 'loading';
   const ignoredNow = state === 'idle' ? ignored ?? null : null;
+  const consentNow = state === 'consent' || ignoredNow?.reason === 'ConsentRequired';
   const deniedNow = state === 'idle' && !ignoredNow && automationDenied && automationDenied.length > 0
     ? automationDenied
     : null;
   const emptyNow = state === 'idle' && !ignoredNow && !deniedNow;
   let label = getPlaceholderLabel(state, notFoundReason ?? null);
-  if (ignoredNow) label = `Not following “${ignoredNow.title}”`;
+  if (consentNow) label = getPlaceholderLabel('consent', null);
+  else if (ignoredNow) label = `Not following “${ignoredNow.title}”`;
   else if (deniedNow) label = `Lyra can't see ${deniedNow.join(' or ')}`;
   // Lookups for browser media that the user turned off stay off by hand too.
   const canSearchByHand = state === 'empty' && notFoundReason !== 'LookupDisabled' ? onChooseLyrics : undefined;
@@ -114,7 +116,7 @@ export function LyricsPlaceholder({
           </>
         ) : null}
 
-        {ignoredNow ? (
+        {ignoredNow && !consentNow ? (
           <p className="lyrics-placeholder-note">
             {mediaSourceLabel(ignoredNow.player, ignoredNow.platform)} · {IGNORE_REASON_LABELS[ignoredNow.reason]}
           </p>
@@ -128,7 +130,7 @@ export function LyricsPlaceholder({
           </div>
         ) : null}
 
-        {ignoredNow && ignoredNow.reason !== 'OtherPlayerSelected' && onFollowIgnored ? (
+        {ignoredNow && !consentNow && ignoredNow.reason !== 'OtherPlayerSelected' && onFollowIgnored ? (
           <div className="lyrics-placeholder-actions">
             <button type="button" className="lyrics-placeholder-retry" onClick={onFollowIgnored}>
               Show lyrics anyway
@@ -136,13 +138,13 @@ export function LyricsPlaceholder({
           </div>
         ) : null}
 
-        {state === 'consent' ? (
+        {consentNow ? (
           <p className="lyrics-placeholder-note">
             Lyra sends the title and artist to LRCLIB to find lyrics.
           </p>
         ) : null}
 
-        {state === 'consent' && onBrowserLyrics ? (
+        {consentNow && onBrowserLyrics ? (
           <div className="lyrics-placeholder-actions">
             <button type="button" className="lyrics-placeholder-retry" onClick={() => onBrowserLyrics('Allow')}>
               Look up lyrics

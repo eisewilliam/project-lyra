@@ -20,12 +20,13 @@ import { useArtworkFallback } from '@/hooks/use-artwork-fallback';
 import { useCrossfadeSrc } from '@/hooks/use-crossfade-src';
 import { useSurfaceAutoHide } from '@/hooks/use-surface-auto-hide';
 import { useWordColouring } from '@/hooks/use-word-colouring';
+import { useLineHandoff, type LineHandoffSelectors } from '@/hooks/use-line-handoff';
 import { useMarqueeFrame } from '@/hooks/use-marquee-frame';
 import { makeWindowReady } from '@/utils/playback-sync';
 import { useMarqueeInteraction } from './hooks/use-interaction';
 import { useMarqueeMenu } from './hooks/use-marquee-menu';
 import { useMarqueePeek, type PeekReturnCue } from './hooks/use-marquee-peek';
-import { METER_REST_SCALE, useAudioVisualizer } from './hooks/use-audio-visualizer';
+import { useAudioVisualizer } from './hooks/use-audio-visualizer';
 import { useProgressRing } from './hooks/use-progress-ring';
 import { useMarqueePlayback } from './hooks/use-playback';
 import { useMarqueeSettings } from './hooks/use-settings';
@@ -40,6 +41,14 @@ const DEFAULT_DOCK: MarqueeDock = { top: false, right: false, bottom: false, lef
 const EMPTY_LINES: LyricLineSlim[] = [];
 const EMPTY_WORDS: LyricWord[] = [];
 const FEEDBACK_MS = 1400;
+// Matches the next line's edge fade so both lines end the same way.
+const MARQUEE_GLIDE_FADE_PX = 24;
+const RING_CIRCLE_PATH = 'M23 1 A22 22 0 1 1 23 45 A22 22 0 1 1 23 1';
+const HANDOFF_SELECTORS: LineHandoffSelectors = {
+  current: ':scope > .panel-lyric-active',
+  next: ':scope > .panel-lyric-next:not(.lyric-handoff-ghost)',
+};
+const RING_SQUARE_PATH = 'M23 1 H31 A14 14 0 0 1 45 15 V31 A14 14 0 0 1 31 45 H15 A14 14 0 0 1 1 31 V15 A14 14 0 0 1 15 1 Z';
 
 function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -72,6 +81,7 @@ function renderPanelContent({
   hasActiveLyric,
   activeLineProgress,
   glideClock,
+  glideFadePx,
   resizing,
   lineContent,
   nextLine,
@@ -83,6 +93,7 @@ function renderPanelContent({
   peekLine,
   peekNextLine,
   returnCue,
+  handoff,
 }: Readonly<{
   panelState: LyricsPlaceholderState;
   vocalCue: VocalCue | null;
@@ -91,6 +102,7 @@ function renderPanelContent({
   hasActiveLyric: boolean;
   activeLineProgress: number;
   glideClock: GlideClock;
+  glideFadePx: number;
   resizing: boolean;
   lineContent: ReactNode;
   nextLine: string | null;
@@ -102,6 +114,7 @@ function renderPanelContent({
   peekLine: string | null;
   peekNextLine: string | null;
   returnCue: PeekReturnCue | null;
+  handoff: ReturnType<typeof useLineHandoff>;
 }>): ReactNode {
   if (isPeeking && peekLine !== null) {
     const dirClass = peekDirection > 0 ? 'is-peek-down' : 'is-peek-up';
@@ -115,6 +128,7 @@ function renderPanelContent({
           contentKey={`${peekKey}-${peekLine}`}
           syncProgress={0}
           freezeOverflow={resizing}
+          maxFadePx={glideFadePx}
         >
           {peekLine}
         </GlidingLine>
@@ -140,18 +154,38 @@ function renderPanelContent({
     const liveNextKey = returnCue ? `${nextLine || 'none'}-ret-${returnCue.seq}` : (nextLine || 'none');
     return (
       <>
+        {handoff.outgoing && (
+          <div ref={handoff.outgoing.ref} className="lyric-handoff-outgoing" aria-hidden="true">
+            <GlidingLine
+              key={`out-${handoff.seq}`}
+              className={`panel-lyric-active ${handoff.outgoing.preroll ? 'is-preroll' : ''}`}
+              contentClassName="panel-lyric-content"
+              contentKey={`out-${handoff.seq}`}
+              syncProgress={1}
+              maxFadePx={glideFadePx}
+            >
+              {handoff.outgoing.text}
+            </GlidingLine>
+          </div>
+        )}
+        {handoff.ghost && (
+          <div ref={handoff.ghost.ref} className="panel-lyric-next lyric-handoff-ghost" aria-hidden="true">
+            {handoff.ghost.text}
+          </div>
+        )}
         <GlidingLine
           key={liveKey}
-          className={`panel-lyric-active ${hasActiveLyric ? '' : 'is-preroll'} ${returnClass}`}
+          className={`panel-lyric-active has-handoff ${hasActiveLyric ? '' : 'is-preroll'} ${returnClass}`}
           contentClassName="panel-lyric-content"
           contentKey={liveKey}
           syncProgress={activeLineProgress}
           clock={glideClock}
           freezeOverflow={resizing}
+          maxFadePx={glideFadePx}
         >
           {lineContent}
         </GlidingLine>
-        <div className={`panel-lyric-next ${returnClass}`} key={liveNextKey}>
+        <div className={`panel-lyric-next has-handoff ${returnClass}`} key={liveNextKey}>
           {getNextLineText(nextLine)}
         </div>
       </>
@@ -181,6 +215,7 @@ export default function Marquee() {
   const [hideWhenIdle, setHideWhenIdle] = useState(true);
   const [batterySaver, setBatterySaver] = useState(false);
   const [transparency, setTransparency] = useState(0.5);
+  const lyricsStackRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<{ id: number; text: string } | null>(null);
 
@@ -217,6 +252,7 @@ export default function Marquee() {
   const swipeCuePrevRef = useRef<HTMLSpanElement | null>(null);
   const swipeCueNextRef = useRef<HTMLSpanElement | null>(null);
   const visualizerRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const progressRingRef = useRef<SVGPathElement | null>(null);
   const impulseAnimRef = useRef<Animation | null>(null);
   const sheenAnimRef = useRef<Animation | null>(null);
   const swipeCueAnimRef = useRef<Animation | null>(null);
@@ -273,28 +309,6 @@ export default function Marquee() {
     desiredVisibleRef,
     autoHiddenRef,
     setSurfaceVisible,
-  });
-
-  // The meter is decorative; battery saver keeps it at rest.
-  useAudioVisualizer({
-    isPlaying: isPlaying && !batterySaver,
-    pageVisible,
-    surfaceVisible,
-    trackKey,
-    trackTitle,
-    trackArtist,
-    activeLineWords,
-    visualizerRefs,
-    baselineRef,
-  });
-
-  useProgressRing({
-    isPlaying,
-    durationMs,
-    pageVisible,
-    surfaceVisible,
-    progressTargetRef: panelRef,
-    baselineRef,
   });
 
   const frame = useMarqueeFrame(ensureMarqueeWindowReady);
@@ -495,11 +509,48 @@ export default function Marquee() {
     lyricsStatus,
   });
   const barsActive = (panelState === 'ready' || showTrackIntro) && isPlaying;
+  const marqueeScale = frame?.scale ?? 1;
+  const showProgressRing = showCover && hasTrack && durationMs > 0;
+
+  // The meter is decorative; battery saver keeps it at rest.
+  useAudioVisualizer({
+    isPlaying: barsActive && !batterySaver,
+    scale: marqueeScale,
+    pageVisible,
+    surfaceVisible,
+    trackKey,
+    trackTitle,
+    trackArtist,
+    activeLineWords,
+    visualizerRefs,
+    baselineRef,
+  });
+
+  useProgressRing({
+    active: showProgressRing,
+    isPlaying,
+    durationMs,
+    trackKey,
+    pageVisible,
+    surfaceVisible,
+    progressRingRef,
+    baselineRef,
+  });
 
   const activeContentKey = getActiveContentKey(activeLineWords, activeLine);
   const isCompactLayout = marqueeLines <= 1;
   const currentLineFallback = getCurrentLineFallback(activeLine, nextLine);
   const lineContent = renderLyricContent(activeLineWords, wordRefs, currentLineFallback);
+  const handoff = useLineHandoff({
+    stackRef: lyricsStackRef,
+    selectors: HANDOFF_SELECTORS,
+    key: activeContentKey,
+    text: vocalCue ? '' : currentLineFallback,
+    next: vocalCue ? vocalCue.next_line : getNextLineText(nextLine),
+    preroll: !hasActiveLyric,
+    nextVisible: !isCompactLayout,
+    live: panelState === 'ready' && !isPeeking && returnCue === null && pageVisible && surfaceVisible,
+  });
   const panelContent = renderPanelContent({
     panelState,
     vocalCue,
@@ -514,6 +565,7 @@ export default function Marquee() {
       isPlaying,
       running: pageVisible && surfaceVisible,
     },
+    glideFadePx: MARQUEE_GLIDE_FADE_PX * (frame?.scale ?? 1),
     lineContent,
     nextLine,
     trackTitle,
@@ -524,6 +576,7 @@ export default function Marquee() {
     peekLine,
     peekNextLine,
     returnCue,
+    handoff,
   });
 
   return (
@@ -609,25 +662,17 @@ export default function Marquee() {
                 onError={() => setArtworkError(true)}
               />
             </div>
-            {hasTrack && durationMs > 0 && (
-              <svg className="progress-ring-svg" viewBox="0 0 44 44">
-                {coverCircle ? (
-                  <>
-                    <circle className="progress-ring-bg" cx="22" cy="22" r="20" />
-                    <circle className="progress-ring-fill circle-fill" cx="22" cy="22" r="20" />
-                  </>
-                ) : (
-                  <>
-                    <rect className="progress-ring-bg" x="2" y="2" width="40" height="40" rx="12" />
-                    <rect className="progress-ring-fill rect-fill" x="2" y="2" width="40" height="40" rx="12" />
-                  </>
-                )}
+            {showProgressRing && (
+              <svg className="progress-ring-svg" viewBox="0 0 46 46">
+                <path className="progress-ring-bg" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} />
+                <path ref={progressRingRef} className="progress-ring-fill" d={coverCircle ? RING_CIRCLE_PATH : RING_SQUARE_PATH} pathLength={100} />
               </svg>
             )}
           </div>
         )}
 
         <div
+          ref={lyricsStackRef}
           className={`panel-lyrics-stack ${panelState !== 'ready' && !showTrackIntro ? 'is-placeholder' : ''}`}
         >
           {panelContent}
@@ -682,10 +727,6 @@ export default function Marquee() {
                   key={key}
                   ref={(el) => { visualizerRefs.current[i] = el; }}
                   className="bar"
-                  style={{
-                    '--meter-scale': String(METER_REST_SCALE),
-                    '--meter-opacity': '0.36',
-                  } as CSSProperties}
                 />
               );
             })}

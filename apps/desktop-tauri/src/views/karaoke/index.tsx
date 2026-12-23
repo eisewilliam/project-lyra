@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { GlidingLine, type GlideClock } from '@/components/gliding-line';
 import { VocalCountdown } from '@/components/vocal-countdown';
 import {
@@ -17,6 +17,7 @@ import { KaraokePlaceholder } from './components/placeholder';
 import { usePageVisible } from '@/utils/use-page-visible';
 import { useSurfaceAutoHide } from '@/hooks/use-surface-auto-hide';
 import { useWordColouring } from '@/hooks/use-word-colouring';
+import { useLineHandoff, type LineHandoffSelectors } from '@/hooks/use-line-handoff';
 import { makeWindowReady } from '@/utils/playback-sync';
 import { useKaraokePlayback } from './hooks/use-playback';
 import { useKaraokeLayout } from './hooks/use-layout';
@@ -24,8 +25,20 @@ import './karaoke.css';
 
 const SURFACE_LABEL = 'karaoke';
 const ensureKaraokeWindowReady = makeWindowReady(SURFACE_LABEL);
+/** A line's words over the clear copy of its text that casts its shadow. */
+function withShade(text: string, words: ReactNode): ReactNode {
+  return (
+    <>
+      <span className="karaoke-shade" aria-hidden="true">{text}</span>
+      {words}
+    </>
+  );
+}
 
-
+const HANDOFF_SELECTORS: LineHandoffSelectors = {
+  current: ':scope > .karaoke-current-stage > .karaoke-current',
+  next: ':scope > .karaoke-next:not(.lyric-handoff-ghost)',
+};
 
 function renderKaraokeContent({
   karaokeState,
@@ -36,8 +49,7 @@ function renderKaraokeContent({
   activeLineProgress,
   glideClock,
   lineContent,
-  outgoingLine,
-  onOutgoingDone,
+  handoff,
   lines,
   nextLine,
   trackTitle,
@@ -51,8 +63,7 @@ function renderKaraokeContent({
   activeLineProgress: number;
   glideClock: GlideClock;
   lineContent: ReactNode;
-  outgoingLine: { key: string; text: string } | null;
-  onOutgoingDone: () => void;
+  handoff: ReturnType<typeof useLineHandoff>;
   lines: number;
   nextLine: string | null;
   trackTitle: string;
@@ -73,19 +84,22 @@ function renderKaraokeContent({
     return (
       <>
         <div className="karaoke-current-stage">
-          {outgoingLine && (
-            <div
-              key={outgoingLine.key}
-              className="karaoke-current karaoke-outgoing"
-              aria-hidden="true"
-              onAnimationEnd={onOutgoingDone}
-            >
-              {outgoingLine.text}
+          {handoff.outgoing && (
+            <div ref={handoff.outgoing.ref} className="lyric-handoff-outgoing" aria-hidden="true">
+              <GlidingLine
+                key={`out-${handoff.seq}`}
+                className="karaoke-current"
+                contentClassName="karaoke-lyric-content"
+                contentKey={`out-${handoff.seq}`}
+                syncProgress={1}
+              >
+                {withShade(handoff.outgoing.text, handoff.outgoing.text)}
+              </GlidingLine>
             </div>
           )}
           <GlidingLine
             key={activeContentKey}
-            className={`karaoke-current ${activeLineWords.length > 0 ? 'has-word-sync' : ''}`}
+            className={`karaoke-current has-handoff ${activeLineWords.length > 0 ? 'has-word-sync' : ''}`}
             contentClassName="karaoke-lyric-content"
             contentKey={activeContentKey}
             syncProgress={activeLineProgress}
@@ -94,8 +108,13 @@ function renderKaraokeContent({
             {lineContent}
           </GlidingLine>
         </div>
+        {handoff.ghost && (
+          <div ref={handoff.ghost.ref} className="karaoke-next lyric-handoff-ghost" aria-hidden="true">
+            {handoff.ghost.text}
+          </div>
+        )}
         {lines >= 2 && nextLine !== null && (
-          <div className="karaoke-next" key={nextLine || 'none'}>
+          <div className="karaoke-next has-handoff" key={nextLine || 'none'}>
             {getNextLineText(nextLine)}
           </div>
         )}
@@ -121,6 +140,7 @@ export default function Karaoke() {
   const [hideWhenIdle, setHideWhenIdle] = useState(false);
 
   const desiredVisibleRef = useRef(true);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const autoHiddenRef = useRef(false);
   const pageVisible = usePageVisible();
 
@@ -188,44 +208,19 @@ export default function Karaoke() {
 
   const activeContentKey = getActiveContentKey(activeLineWords, activeLine);
   const currentLineFallback = getCurrentLineFallback(activeLine, nextLine);
-  const showingLyricLine = karaokeState === 'ready' && vocalCue === null;
-  const currentActiveText = showingLyricLine ? currentLineFallback : '';
-  const [lineSwap, setLineSwap] = useState({
+  const handoff = useLineHandoff({
+    stackRef: rootRef,
+    selectors: HANDOFF_SELECTORS,
     key: activeContentKey,
-    text: currentActiveText,
-    outgoingKey: '',
-    outgoingText: '',
+    text: vocalCue ? '' : currentLineFallback,
+    next: vocalCue ? vocalCue.next_line : getNextLineText(nextLine),
+    preroll: false,
+    nextVisible: lines >= 2,
+    live: karaokeState === 'ready' && pageVisible && surfaceVisible,
   });
-  if (lineSwap.key !== activeContentKey || (!showingLyricLine && (lineSwap.text || lineSwap.outgoingText))) {
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const lowPower = document.documentElement.dataset.lowPower === 'true';
-    const hidden = document.documentElement.dataset.surfaceVisible === 'false';
-    const canHandoff = showingLyricLine
-      && Boolean(lineSwap.text)
-      && Boolean(currentActiveText)
-      && lineSwap.text !== currentActiveText
-      && !reduce
-      && !lowPower
-      && !hidden;
-    setLineSwap({
-      key: activeContentKey,
-      text: currentActiveText,
-      outgoingKey: canHandoff ? `${lineSwap.key}-out` : '',
-      outgoingText: canHandoff ? lineSwap.text : '',
-    });
-  } else if (lineSwap.text !== currentActiveText) {
-    setLineSwap((cur) => ({ ...cur, text: currentActiveText }));
-  }
 
-  useEffect(() => {
-    if (!lineSwap.outgoingText) return;
-    const timer = globalThis.setTimeout(() => {
-      setLineSwap((cur) => (cur.outgoingText ? { ...cur, outgoingKey: '', outgoingText: '' } : cur));
-    }, 240);
-    return () => globalThis.clearTimeout(timer);
-  }, [lineSwap.outgoingKey, lineSwap.outgoingText]);
-
-  const lineContent = renderLyricContent(activeLineWords, wordRefs, currentLineFallback);
+  const lineText = activeLineWords.length > 0 ? activeLineWords.map((word) => word.text).join('') : currentLineFallback;
+  const lineContent = withShade(lineText, renderLyricContent(activeLineWords, wordRefs, currentLineFallback));
   const panelContent = renderKaraokeContent({
     karaokeState,
     vocalCue,
@@ -240,10 +235,7 @@ export default function Karaoke() {
       running: pageVisible && surfaceVisible,
     },
     lineContent,
-    outgoingLine: lineSwap.outgoingText
-      ? { key: lineSwap.outgoingKey, text: lineSwap.outgoingText }
-      : null,
-    onOutgoingDone: () => setLineSwap((cur) => (cur.outgoingText ? { ...cur, outgoingKey: '', outgoingText: '' } : cur)),
+    handoff,
     lines,
     nextLine,
     trackTitle,
@@ -251,7 +243,7 @@ export default function Karaoke() {
   });
 
   return (
-    <div className={`karaoke-root ${karaokeState !== 'ready' && !showTrackIntro ? 'is-placeholder' : ''}`}>
+    <div ref={rootRef} className={`karaoke-root ${karaokeState !== 'ready' && !showTrackIntro ? 'is-placeholder' : ''}`}>
       {panelContent}
     </div>
   );

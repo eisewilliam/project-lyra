@@ -14,8 +14,8 @@ use objc2::{define_class, msg_send, sel, AllocAnyThread, MainThreadMarker, MainT
 #[cfg(target_os = "macos")]
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSAppearance, NSAppearanceCustomization,
-    NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSEvent, NSScreen,
-    NSTrackingArea, NSTrackingAreaOptions, NSWindow, NSWindowAnimationBehavior,
+    NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSEvent, NSResponder,
+    NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowAnimationBehavior,
     NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
     NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
 };
@@ -674,28 +674,128 @@ pub fn set_marquee_glass(app: &AppHandle, enabled: bool) {
     let _ = window.run_on_main_thread(move || {
         if let Some(ns_window) = ns_window(&window_clone) {
             fit_marquee_glass(&ns_window, current_bleed());
+            tint_marquee_glass(&ns_window);
             sync_marquee_glass_state(&window_clone);
         }
     });
 }
 
+/// Opacity of the glass's dark tint. Liquid Glass brightens over light windows
+/// even in dark appearance; this takes over the page's own light tint over
+/// the glass (`data-glass-tint`), so standard looks as it did. Settings →
+/// Marquee → Transparency stays in the page's CSS.
+#[cfg(target_os = "macos")]
+const MARQUEE_GLASS_TINT_ALPHA: f64 = 0.1;
+
+#[cfg(target_os = "macos")]
+define_class!(
+    /// Content view of the marquee's Liquid Glass. Over bright windows the
+    /// glass turns light and tells its content view through `NSAppearance`,
+    /// expecting dark text on top. The lyrics stay white, so this hands the
+    /// glass's look to the page (`data-glass-light`), which darkens itself
+    /// while the glass is light.
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "LyraMarqueeGlassLook"]
+    struct GlassLookView;
+
+    unsafe impl NSObjectProtocol for GlassLookView {}
+
+    impl GlassLookView {
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn view_did_change_effective_appearance(&self) {
+            let light = appearance_is_light(&self.effectiveAppearance());
+            if let Some(window) = HOVER_APP.get().and_then(|app| app.get_webview_window("marquee")) {
+                let _ = window.eval(format!(
+                    "document.documentElement.dataset.glassLight = '{light}';"
+                ));
+            }
+        }
+    }
+);
+
+#[cfg(target_os = "macos")]
+fn appearance_is_light(appearance: &NSAppearance) -> bool {
+    use objc2_app_kit::NSAppearanceNameAqua;
+    use objc2_foundation::NSArray;
+    // SAFETY: AppKit's appearance names are immutable statics.
+    let (aqua, dark) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
+    appearance
+        .bestMatchFromAppearancesWithNames(&NSArray::from_slice(&[aqua, dark]))
+        .is_some_and(|name| &*name == aqua)
+}
+
+/// Tint the Liquid Glass with the panel's own colour (`--panel-tint-rgb` in
+/// marquee.css) and give it a `GlassLookView` to report its look. Call on the
+/// main thread.
+#[cfg(target_os = "macos")]
+fn tint_marquee_glass(ns_window: &NSWindow) {
+    use objc2_app_kit::{NSAutoresizingMaskOptions, NSColor, NSGlassEffectView};
+    // The class arrived in macOS 26; naming it by type before then aborts.
+    let Some(glass_class) = AnyClass::get(c"NSGlassEffectView") else {
+        return;
+    };
+    let Some(content_view) = ns_window.contentView() else {
+        return;
+    };
+    let tint = NSColor::colorWithSRGBRed_green_blue_alpha(
+        22.0 / 255.0,
+        22.0 / 255.0,
+        26.0 / 255.0,
+        MARQUEE_GLASS_TINT_ALPHA,
+    );
+    for view in content_view.subviews() {
+        if view.isKindOfClass(glass_class) {
+            if let Ok(glass) = view.downcast::<NSGlassEffectView>() {
+                glass.setTintColor(Some(&tint));
+                if glass.contentView().is_none() {
+                    // SAFETY: `initWithFrame:` is NSView's designated initialiser.
+                    let look: Retained<GlassLookView> = unsafe {
+                        msg_send![GlassLookView::alloc(ns_window.mtm()), initWithFrame: glass.bounds()]
+                    };
+                    look.setAutoresizingMask(
+                        NSAutoresizingMaskOptions::ViewWidthSizable
+                            | NSAutoresizingMaskOptions::ViewHeightSizable,
+                    );
+                    glass.setContentView(Some(&**look));
+                }
+            }
+        }
+    }
+}
+
 /// Publish the actual native effect state after setup and window readiness.
 #[cfg(target_os = "macos")]
 pub fn sync_marquee_glass_state(window: &tauri::WebviewWindow) {
-    let has_glass = ns_window(window)
+    let subviews = ns_window(window)
         .and_then(|w| w.contentView())
-        .is_some_and(|view| {
-            view.subviews().iter().any(|child| {
-                [c"NSGlassEffectView", c"NSVisualEffectView"]
-                    .into_iter()
-                    .filter_map(AnyClass::get)
-                    .any(|class| child.isKindOfClass(class))
+        .map(|view| view.subviews());
+    let has_view = |class_name: &std::ffi::CStr| {
+        AnyClass::get(class_name).is_some_and(|class| {
+            subviews
+                .as_ref()
+                .is_some_and(|views| views.iter().any(|child| child.isKindOfClass(class)))
+        })
+    };
+    // Only Liquid Glass takes the dark tint (`tint_marquee_glass`); over the
+    // older vibrancy view the page keeps its own.
+    let has_tint = has_view(c"NSGlassEffectView");
+    let has_glass = has_tint || has_view(c"NSVisualEffectView");
+    // `has_tint` first: naming NSGlassEffectView before macOS 26 aborts.
+    let glass_light = has_tint
+        && subviews.as_ref().is_some_and(|views| {
+            views.iter().any(|child| {
+                child
+                    .downcast::<objc2_app_kit::NSGlassEffectView>()
+                    .ok()
+                    .and_then(|glass| glass.contentView())
+                    .is_some_and(|look| appearance_is_light(&look.effectiveAppearance()))
             })
         });
     let reduced_transparency =
         NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency();
     let _ = window.eval(format!(
-        "document.documentElement.dataset.nativeGlass = '{has_glass}'; document.documentElement.dataset.reducedTransparency = '{reduced_transparency}';"
+        "document.documentElement.dataset.nativeGlass = '{has_glass}'; document.documentElement.dataset.glassTint = '{has_tint}'; document.documentElement.dataset.glassLight = '{glass_light}'; document.documentElement.dataset.reducedTransparency = '{reduced_transparency}';"
     ));
 }
 
@@ -723,6 +823,13 @@ fn fit_marquee_glass(ns_window: &NSWindow, bleed: crate::marquee_size::GlassBlee
     for view in content_view.subviews().iter() {
         if glass_classes.iter().any(|class| view.isKindOfClass(class)) {
             view.setFrame(frame);
+            // Liquid Glass shades past its rounded shape out to its square
+            // bounds, which showed as faint square corners around the pill.
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                layer.setCornerRadius(MARQUEE_GLASS_RADIUS);
+                layer.setMasksToBounds(true);
+            }
         }
     }
 }

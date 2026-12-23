@@ -14,7 +14,7 @@ export function useMainProgressAndWordAnimation({
   pageVisible,
   positionLabelRef,
   progressFillRef,
-  progressTrackRef,
+  progressThumbRef,
   surfaceVisible,
   wordRefs,
   isDragging,
@@ -26,7 +26,7 @@ export function useMainProgressAndWordAnimation({
   pageVisible: boolean;
   positionLabelRef: RefObject<HTMLSpanElement | null>;
   progressFillRef: RefObject<HTMLDivElement | null>;
-  progressTrackRef?: RefObject<HTMLDivElement | null>;
+  progressThumbRef?: RefObject<HTMLSpanElement | null>;
   surfaceVisible: boolean;
   wordRefs: RefObject<(HTMLSpanElement | null)[]>;
   isDragging: RefObject<boolean>;
@@ -48,17 +48,18 @@ export function useMainProgressAndWordAnimation({
     const updateProgressBar = (pos: number) => {
       if (isDragging.current) return;
       const fill = progressFillRef.current;
-      const track = progressTrackRef?.current;
+      const thumb = progressThumbRef?.current;
       const label = positionLabelRef.current;
       if (isPlaying && durationMs > 0 && fill) {
         // 0.1% steps: sub-pixel on any realistic bar width, and an unchanged
         // value skips the style write (and the compositor commit) entirely.
-        const scale = Math.min(1, Math.max(0, Math.min(pos, durationMs) / durationMs)).toFixed(3);
+        const pct = Math.min(1, Math.max(0, Math.min(pos, durationMs) / durationMs));
+        const scale = pct.toFixed(3);
         const nextTransform = `scaleX(${scale})`;
         if (nextTransform !== lastProgressTransform) {
           lastProgressTransform = nextTransform;
           fill.style.transform = nextTransform;
-          track?.style.setProperty('--progress', scale);
+          if (thumb) thumb.style.left = `${(pct * 100).toFixed(1)}%`;
         }
       }
       if (isPlaying && label) {
@@ -89,7 +90,7 @@ export function useMainProgressAndWordAnimation({
     pageVisible,
     positionLabelRef,
     progressFillRef,
-    progressTrackRef,
+    progressThumbRef,
     surfaceVisible,
     isDragging,
   ]);

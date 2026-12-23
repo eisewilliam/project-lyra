@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::classify::Classification;
-use crate::domain::{FollowRule, IgnoreReason, MediaKind, MediaPolicyView, PlayerApp};
+use crate::domain::{
+    BrowserLyrics, FollowRule, IgnoreReason, MediaKind, MediaPolicyView, PlayerApp,
+};
 
 /// Oldest per-track overrides are dropped beyond this many.
 const MAX_TRACK_OVERRIDES: usize = 500;
@@ -108,13 +110,14 @@ pub struct Subject<'a> {
 /// verdict. A pinned player's media is followed whatever it is, unless the
 /// user marked that track as not music; every other player is ignored. Unsure native
 /// apps are followed; unsure browser media is checked against LRCLIB when
-/// lookups are allowed and ignored otherwise.
+/// lookups are allowed, and ignored otherwise, asking for consent if the user
+/// has not answered yet.
 pub fn decide(
     policy: &MediaPolicy,
     subject: Subject<'_>,
     class: Classification,
     verdict: LyricVerdict,
-    lookups_allowed: bool,
+    browser_lyrics: BrowserLyrics,
 ) -> Decision {
     let kind = match (class.kind, verdict) {
         (MediaKind::Unsure, LyricVerdict::Found) => MediaKind::Music,
@@ -161,12 +164,15 @@ pub fn decide(
         MediaKind::Music => follow(kind),
         MediaKind::NotMusic => ignore(kind, class.reason.unwrap_or(IgnoreReason::NoLyricsFound)),
         MediaKind::Unsure if !subject.from_browser => follow(kind),
-        MediaKind::Unsure if lookups_allowed => Decision {
-            kind,
-            ignored: Some(IgnoreReason::Checking),
-            probe: true,
+        MediaKind::Unsure => match browser_lyrics {
+            BrowserLyrics::Allow => Decision {
+                kind,
+                ignored: Some(IgnoreReason::Checking),
+                probe: true,
+            },
+            BrowserLyrics::Ask => ignore(kind, IgnoreReason::ConsentRequired),
+            BrowserLyrics::Deny => ignore(kind, IgnoreReason::Unconfirmed),
         },
-        MediaKind::Unsure => ignore(kind, IgnoreReason::Unconfirmed),
     }
 }
 
@@ -224,7 +230,7 @@ mod tests {
             BROWSER,
             class(MediaKind::Music, None),
             LyricVerdict::Unknown,
-            false,
+            BrowserLyrics::Deny,
         );
         assert_eq!(d.ignored, None);
         let d = decide(
@@ -232,7 +238,7 @@ mod tests {
             BROWSER,
             class(MediaKind::NotMusic, Some(IgnoreReason::Podcast)),
             LyricVerdict::Unknown,
-            true,
+            BrowserLyrics::Allow,
         );
         assert_eq!(d.ignored, Some(IgnoreReason::Podcast));
     }
@@ -241,16 +247,51 @@ mod tests {
     fn unsure_browser_media_is_checked_or_ignored() {
         let p = MediaPolicy::default();
         let unsure = class(MediaKind::Unsure, None);
-        let d = decide(&p, BROWSER, unsure, LyricVerdict::Unknown, true);
+        let d = decide(
+            &p,
+            BROWSER,
+            unsure,
+            LyricVerdict::Unknown,
+            BrowserLyrics::Allow,
+        );
         assert_eq!((d.ignored, d.probe), (Some(IgnoreReason::Checking), true));
-        let d = decide(&p, BROWSER, unsure, LyricVerdict::Unknown, false);
+        let d = decide(
+            &p,
+            BROWSER,
+            unsure,
+            LyricVerdict::Unknown,
+            BrowserLyrics::Deny,
+        );
         assert_eq!(
             (d.ignored, d.probe),
             (Some(IgnoreReason::Unconfirmed), false)
         );
-        let d = decide(&p, BROWSER, unsure, LyricVerdict::Found, false);
+        let d = decide(
+            &p,
+            BROWSER,
+            unsure,
+            LyricVerdict::Unknown,
+            BrowserLyrics::Ask,
+        );
+        assert_eq!(
+            (d.ignored, d.probe),
+            (Some(IgnoreReason::ConsentRequired), false)
+        );
+        let d = decide(
+            &p,
+            BROWSER,
+            unsure,
+            LyricVerdict::Found,
+            BrowserLyrics::Deny,
+        );
         assert_eq!((d.kind, d.ignored), (MediaKind::Music, None));
-        let d = decide(&p, BROWSER, unsure, LyricVerdict::Missing, true);
+        let d = decide(
+            &p,
+            BROWSER,
+            unsure,
+            LyricVerdict::Missing,
+            BrowserLyrics::Allow,
+        );
         assert_eq!(d.ignored, Some(IgnoreReason::NoLyricsFound));
         // Native apps are usually music players: follow when unsure.
         let native = Subject {
@@ -258,7 +299,14 @@ mod tests {
             ..BROWSER
         };
         assert_eq!(
-            decide(&p, native, unsure, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                native,
+                unsure,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             None
         );
     }
@@ -269,26 +317,54 @@ mod tests {
         let not_music = class(MediaKind::NotMusic, Some(IgnoreReason::NotMusicSignals));
         p.set_app_rule("com.google.Chrome", FollowRule::Always);
         assert_eq!(
-            decide(&p, BROWSER, not_music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                BROWSER,
+                not_music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             None
         );
         p.set_track_override("meta::a", Some(false));
         assert_eq!(
-            decide(&p, BROWSER, not_music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                BROWSER,
+                not_music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             Some(IgnoreReason::MarkedNotMusic)
         );
         p.set_track_override("meta::a", None);
         p.set_app_rule("com.google.Chrome", FollowRule::Never);
         let music = class(MediaKind::Music, None);
         assert_eq!(
-            decide(&p, BROWSER, music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                BROWSER,
+                music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             Some(IgnoreReason::AppRule)
         );
         p.set_app_rule("com.google.Chrome", FollowRule::Auto);
         assert!(p.app_rules.is_empty());
         p.only_music = false;
         assert_eq!(
-            decide(&p, BROWSER, not_music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                BROWSER,
+                not_music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             None
         );
     }
@@ -304,7 +380,14 @@ mod tests {
         };
         let not_music = class(MediaKind::NotMusic, Some(IgnoreReason::NotMusicSignals));
         assert_eq!(
-            decide(&p, BROWSER, not_music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                BROWSER,
+                not_music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             None
         );
         let spotify = Subject {
@@ -314,13 +397,27 @@ mod tests {
         };
         let music = class(MediaKind::Music, None);
         assert_eq!(
-            decide(&p, spotify, music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                spotify,
+                music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             Some(IgnoreReason::OtherPlayerSelected)
         );
         // Marking the pinned player's track as not music still applies.
         p.set_track_override("meta::a", Some(false));
         assert_eq!(
-            decide(&p, BROWSER, music, LyricVerdict::Unknown, false).ignored,
+            decide(
+                &p,
+                BROWSER,
+                music,
+                LyricVerdict::Unknown,
+                BrowserLyrics::Deny
+            )
+            .ignored,
             Some(IgnoreReason::MarkedNotMusic)
         );
     }

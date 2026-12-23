@@ -83,6 +83,13 @@ impl SeekPreview {
     }
 }
 
+/// What decides whether lyrics can follow the playing track.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Timeline {
+    duration_ms: u64,
+    position_missing: bool,
+}
+
 /// Mutable, lock-protected runtime state. Does NOT hold the HTTP client
 /// so commands can release this lock before awaiting network calls.
 pub struct LyraRuntime {
@@ -98,10 +105,10 @@ pub struct LyraRuntime {
     /// none of its own.
     base_doc: Option<LyricDocument>,
     /// What surfaces show: `stored_doc`, without timing when its timings were
-    /// made for a recording of another length.
+    /// made for a recording of another length or the player has no timeline.
     current_doc: Option<LyricDocument>,
-    /// Playing duration `current_doc` was prepared for.
-    presented_for_ms: u64,
+    /// Timeline `current_doc` was prepared for.
+    presented_for: Timeline,
     /// Whether `stored_doc` is the automatic match or the user's choice.
     current_origin: LyricsOrigin,
     /// Bumped whenever `current_doc` is prepared again.
@@ -110,6 +117,8 @@ pub struct LyraRuntime {
     /// Adapter track key last seen, when it appeared or stopped reporting
     /// its length, and whether it reported one last time.
     seen: Option<(String, Instant, bool)>,
+    /// When the player's track stopped reporting a position.
+    position_missing_since: Option<Instant>,
     duration_grace: Duration,
     key_choice: Option<KeyChoice>,
     /// In-memory map of URIs whose last fetch failed with a *transient* error
@@ -135,11 +144,12 @@ impl LyraRuntime {
             stored_doc: None,
             base_doc: None,
             current_doc: None,
-            presented_for_ms: 0,
+            presented_for: Timeline::default(),
             current_origin: LyricsOrigin::Automatic,
             lyrics_revision: 0,
             last_track_key: None,
             seen: None,
+            position_missing_since: None,
             duration_grace: DURATION_GRACE,
             key_choice: None,
             transient_errors: HashMap::new(),
@@ -219,6 +229,9 @@ impl LyraRuntime {
             }
             track.uri = self.lyric_key(base, track.duration_ms);
         }
+        let position_missing = snap.track.is_some() && snap.position_ms.is_none();
+        self.position_missing_since =
+            position_missing.then(|| self.position_missing_since.unwrap_or_else(Instant::now));
         self.last_playback_snapshot = Some(snap);
     }
 
@@ -265,22 +278,33 @@ impl LyraRuntime {
             })
     }
 
-    fn playing_duration_ms(&self) -> u64 {
-        self.last_playback_snapshot
-            .as_ref()
-            .and_then(|s| s.track.as_ref())
-            .map_or(0, |t| t.duration_ms)
+    /// The playing track's timeline. A position counts as missing only after
+    /// `DURATION_GRACE`, so a gap while a track loads changes nothing.
+    fn timeline(&self) -> Timeline {
+        Timeline {
+            duration_ms: self
+                .last_playback_snapshot
+                .as_ref()
+                .and_then(|s| s.track.as_ref())
+                .map_or(0, |t| t.duration_ms),
+            position_missing: self
+                .position_missing_since
+                .is_some_and(|since| since.elapsed() >= self.duration_grace),
+        }
     }
 
-    /// Prepare `current_doc` from `stored_doc` for the playing duration.
-    /// Lyrics the user chose keep their timing: they were told the length
-    /// differs and can adjust the offset.
-    fn present(&mut self, duration_ms: u64) {
-        self.presented_for_ms = duration_ms;
+    /// Prepare `current_doc` from `stored_doc` for the playing timeline.
+    /// Lyrics the user chose keep their timing when only the length differs:
+    /// they were told and can adjust the offset.
+    fn present(&mut self) {
+        let timeline = self.timeline();
+        self.presented_for = timeline;
         self.lyrics_revision = self.lyrics_revision.wrapping_add(1);
         let keep_timing = self.current_origin.is_user_choice();
         self.current_doc = self.stored_doc.as_ref().map(|doc| {
-            if !keep_timing && !doc.lines.is_empty() && doc.timed_for_other_duration(duration_ms) {
+            let unusable = timeline.position_missing
+                || (!keep_timing && doc.timed_for_other_duration(timeline.duration_ms));
+            if unusable && !doc.lines.is_empty() {
                 doc.without_timing()
             } else {
                 doc.clone()
@@ -358,7 +382,7 @@ impl LyraRuntime {
     fn set_stored(&mut self, doc: Option<LyricDocument>, origin: LyricsOrigin) {
         self.stored_doc = doc;
         self.current_origin = origin;
-        self.present(self.playing_duration_ms());
+        self.present();
     }
 
     /// Record a confirmed miss for `track_key`, looked up at `duration_ms`
@@ -484,7 +508,6 @@ impl LyraRuntime {
 
         let track_key = snapshot.track.as_ref().map(|t| t.uri.clone());
 
-        let duration_ms = snapshot.track.as_ref().map_or(0, |t| t.duration_ms);
         if track_key != self.last_track_key {
             self.last_track_key = track_key.clone();
             // Failures are only retried while their track plays, so one left
@@ -500,9 +523,9 @@ impl LyraRuntime {
                 .map(|key| self.adapter_key(key))
                 .filter(|base| Some(base) != track_key.as_ref())
                 .and_then(|base| self.cache.get(&base));
-            self.present(duration_ms);
-        } else if duration_ms != self.presented_for_ms {
-            self.present(duration_ms);
+            self.present();
+        } else if self.timeline() != self.presented_for {
+            self.present();
         }
         let pending = snapshot
             .track
@@ -1034,6 +1057,45 @@ mod tests {
         rt.set_duration_grace(Duration::ZERO);
         let render = playing(&mut rt, song, 0);
         assert!(matches!(render.lyrics_status, LyricsStatus::Ready));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn lyrics_show_untimed_while_the_player_reports_no_position() {
+        let (mut rt, dir) = fresh_runtime("no-position");
+        let song = "smtc::artist::song";
+        rt.cache
+            .put_override(&timed_doc(song, None), &LyricsOrigin::Timed)
+            .unwrap();
+        let without_position = |rt: &mut LyraRuntime| {
+            rt.set_playback_snapshot(PlaybackSnapshot {
+                track: Some(test_track(song, 220_000)),
+                state: PlaybackState::Playing,
+                position_ms: None,
+                ..PlaybackSnapshot::stopped(0)
+            });
+            rt.tick()
+        };
+
+        // A gap while the track loads keeps the timing.
+        assert!(matches!(
+            without_position(&mut rt).lyrics_status,
+            LyricsStatus::Ready
+        ));
+
+        rt.set_duration_grace(Duration::ZERO);
+        let render = without_position(&mut rt);
+        assert!(matches!(render.lyrics_status, LyricsStatus::Unsynced));
+        assert_eq!(render.active_line_index, None);
+        assert_eq!(
+            rt.all_plain_lyrics().as_deref(),
+            Some("Line 0\nLine 1\nLine 2")
+        );
+
+        // The timing returns with the position.
+        let render = playing(&mut rt, song, 220_000);
+        assert!(matches!(render.lyrics_status, LyricsStatus::Ready));
+        assert_eq!(render.active_line_index, Some(1));
         let _ = std::fs::remove_dir_all(dir);
     }
 

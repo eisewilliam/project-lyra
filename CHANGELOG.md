@@ -10,6 +10,79 @@ offered it as an update.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+Lyra 0.3.0 adds tap-to-sync lyric editing, Marquee edge docking and quick
+actions, Discord presence, choosing or importing custom lyrics, a compact
+Marquee on Linux, smooth line handoffs in the Marquee and Karaoke, and macOS
+glass and long-session memory fixes. It includes the changes listed under
+the 0.3.0 betas and release candidate below.
+
+### Changed
+
+- Reduce Motion now only stops movement. The main window keeps its blurred
+  artwork background and the Marquee keeps its glass, instead of showing a
+  sharp, enlarged copy of the cover and an opaque panel.
+- The Marquee's Transparency steps are evenly spaced on every platform, from
+  Solid to Clear, instead of jumping above Standard. Standard looks as before;
+  High and Clear let go of the cover's colour first, so they show more of
+  what's behind while the lyrics keep their contrast. Battery saver follows
+  the setting instead of keeping the Marquee nearly solid.
+- The Marquee's progress ring starts at the top of square covers as well as
+  round ones and sits evenly around the cover.
+- The Marquee's level meter takes its colour from the lyrics instead of
+  fading to blue.
+- The Marquee's cover brightens on hover and presses in when it opens the
+  player, and a spinning cover's shadow no longer turns with it.
+- A long next line in the Marquee fades out at its edge instead of ending in
+  an ellipsis, and the current line's scrolling edge fade is tighter.
+- The one-line Marquee has a little more room at its sides.
+- In the Marquee and Karaoke, the next line rises into place as the current
+  line while the old one rises out, instead of the new line fading in on its
+  own. A long line leaves from where it had scrolled to. With Reduce Motion or
+  Battery saver on, the lines crossfade in place.
+
+### Fixed
+
+- With players that don't report where they are in a song, such as VLC or
+  foobar2000 on Windows, lyrics no longer stay stuck on the first line. The
+  main window shows them as plain lyrics instead.
+- When Lyra can't tell whether something playing in your browser is music, it
+  now asks once whether it may look up lyrics to find out, instead of only
+  saying it isn't following it.
+- Songs credited to several artists show synced lyrics more often: Lyra keeps
+  looking under the main artist when it has only found lyrics without timing.
+- Lyrics files and lyrics from LRCLIB that carry a timing correction (an
+  `[offset:]` tag) now use it. If you adjusted the sync of such a song
+  yourself, you may need to reset it.
+- Settings, window positions and lyric sync adjustments changed in quick
+  succession always keep the last change.
+- On macOS, the Marquee, Karaoke and main window no longer grow in memory
+  during long listening sessions or freeze after hours of playback.
+- On macOS, Karaoke's current line has its shadow back, so it stays readable
+  over light windows. The shadow sits evenly under every word on every
+  platform, so words still to be sung read a little darker than before.
+- Prevent a freeze when reopening a minimized Lyra window on macOS.
+- Remove the faint square corners around the Marquee's rounded glass on macOS.
+- On macOS 26 the Marquee darkens itself when its glass turns light over a
+  bright window, so white lyrics stay readable there at every Transparency
+  step, while it stays as clear as before over darker windows.
+- Round cover art in a one-line Marquee is a true circle again, not a
+  rounded square.
+- At High and Clear Transparency on macOS, the Marquee's next line keeps the
+  same look from the moment it appears, instead of darkening a moment later.
+  The soft shade behind the lyrics is now a single shadow on every platform,
+  and on macOS it also reaches the current line.
+- On Windows and Linux, and with Battery saver on, the Marquee keeps enough
+  dark tint behind its lyrics to stay readable over light windows at every
+  Transparency step, and its edge stays visible there.
+- The Marquee turns solid when Windows transparency effects are off.
+- The tap flash in Adjust sync and Sync lyrics fades out with Reduce Motion or
+  Battery saver on, instead of leaving the tap card lit.
+- Focus rings keep the shape of rounded and pill buttons in the main window.
+- The previous and next buttons show a round hover and press highlight, like
+  play/pause.
+
 ## [0.3.0-rc.1] - 2026-11-26
 
 The final preview of 0.3.0 adds tap-to-sync lyric editing, Marquee edge docking
@@ -419,7 +492,8 @@ The first pre-release, for internal testing ahead of 0.1.0.
 - As a pre-release, this build is not offered as an update; install each beta
   from its release page.
 
-[Unreleased]: https://github.com/eisewilliam/project-lyra/compare/v0.3.0-rc.1...HEAD
+[Unreleased]: https://github.com/eisewilliam/project-lyra/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0
 [0.3.0-rc.1]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0-rc.1
 [0.3.0-beta.2]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0-beta.2
 [0.3.0-beta.1]: https://github.com/eisewilliam/project-lyra/releases/tag/v0.3.0-beta.1

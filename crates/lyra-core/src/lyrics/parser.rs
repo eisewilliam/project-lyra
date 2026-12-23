@@ -13,7 +13,7 @@ pub fn parse_lrc(track_key: &str, raw: &str, source: LyricSourceKind) -> Result<
             continue;
         }
 
-        // Skip metadata tags like [ar:...], [ti:...], [by:...], [offset:...]
+        // Skip metadata tags like [ar:...], [ti:...], [by:...]
         let tag_end = line.find(']').unwrap_or(0);
         let tag = &line[1..tag_end];
         if tag.contains(':')
@@ -56,6 +56,14 @@ pub fn parse_lrc(track_key: &str, raw: &str, source: LyricSourceKind) -> Result<
 
     if lines.is_empty() {
         return Err(anyhow!("no timed lines found"));
+    }
+
+    let offset_ms = i64::from(offset_tag(raw));
+    for line in &mut lines {
+        line.start_ms = line.start_ms.saturating_add_signed(-offset_ms);
+        for word in line.words.iter_mut().flatten() {
+            word.start_ms = word.start_ms.saturating_add_signed(-offset_ms);
+        }
     }
 
     lines.sort_by_key(|l| l.start_ms);
@@ -105,6 +113,20 @@ pub fn parse_lrc(track_key: &str, raw: &str, source: LyricSourceKind) -> Result<
         lines,
         raw_lrc: raw.to_string(),
     })
+}
+
+/// The `[offset:±ms]` tag, or 0. A positive value shows lyrics sooner.
+fn offset_tag(raw: &str) -> i32 {
+    raw.lines()
+        .find_map(|line| {
+            let tag = line.trim().strip_prefix('[')?.strip_suffix(']')?;
+            let (name, value) = tag.split_once(':')?;
+            if !name.trim().eq_ignore_ascii_case("offset") {
+                return None;
+            }
+            value.trim().parse().ok()
+        })
+        .unwrap_or(0)
 }
 
 /// Return (plain_text, optional_word_timings). When inline `<ts>` markers are
@@ -205,6 +227,26 @@ mod tests {
         let raw = "[ar:Artist]\n[ti:Title]\n[00:01.00]Line one\n";
         let doc = parse_lrc("test", raw, LyricSourceKind::Lrclib).unwrap();
         assert_eq!(doc.lines.len(), 1);
+    }
+
+    #[test]
+    fn offset_tag_moves_lines_and_words() {
+        let starts = |offset: &str| {
+            let raw = format!("[00:01.00]One\n[00:05.00]<00:05.00>Two <00:06.00>three\n{offset}");
+            let doc = parse_lrc("test", &raw, LyricSourceKind::Lrclib).unwrap();
+            let words = doc.lines[1].words.as_ref().unwrap();
+            assert_eq!(words[0].end_ms, words[1].start_ms);
+            assert_eq!(doc.lines[0].end_ms, Some(doc.lines[1].start_ms));
+            [
+                doc.lines[0].start_ms,
+                doc.lines[1].start_ms,
+                words[1].start_ms,
+            ]
+        };
+        assert_eq!(starts("[offset:+500]"), [500, 4500, 5500]);
+        assert_eq!(starts("[Offset: -250]"), [1250, 5250, 6250]);
+        assert_eq!(starts("[offset:2000]"), [0, 3000, 4000]);
+        assert_eq!(starts("[offset:soon]"), [1000, 5000, 6000]);
     }
 
     #[test]

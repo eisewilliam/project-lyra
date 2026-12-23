@@ -27,7 +27,8 @@ Feature columns:
   capabilities; they are not separate test results for every control.
 - **Track**: title, artist, album and duration are detected.
 - **Synced**: the player reports a position, so lyrics follow the song.
-  Without it Lyra cannot sync lyrics yet; approximate sync is planned (🚧).
+  Without it Lyra cannot sync lyrics yet and shows them as plain lyrics in the
+  main window; approximate sync is planned (🚧).
 - **Play/pause**, **Skip** (next/previous), **Seek**: controls Lyra can send.
   Surfaces disable controls a player does not support.
 - **Artwork**: cover art shown in surfaces.
@@ -72,7 +73,8 @@ anyway" button.
 | Lyric verdict | Background LRCLIB lookup for unsure browser media (only when browser lookups are allowed) | Lyrics found → music; confirmed miss → not music |
 
 Unsure media in native apps is followed. Unsure browser media is ignored
-until the lookup decides, or stays ignored when lookups are off.
+until the lookup decides, or stays ignored when lookups are off. Until the
+user has answered the one-time lookup question, the main window asks it.
 
 Overrides, highest first: a selected player (Settings → Players → Player:
 "Only <app>" turns off automatic selection and follows that app whatever it
