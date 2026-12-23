@@ -10,6 +10,12 @@ offered it as an update.
 
 ## [Unreleased]
 
+### Fixed
+
+- Updates no longer fail with "Couldn't check for updates" when GitHub limits
+  requests from your network. They now download from the release page's own
+  links.
+
 ## [0.3.0] - 2026-12-23
 
 Lyra 0.3.0 adds tap-to-sync lyric editing, Marquee edge docking and quick
